@@ -469,9 +469,10 @@ function Cart() {
                                     </span>
 
                                     <button
-                                        onClick={() =>
+                                        onClick={(e) => {
+                                            e.stopPropagation();
                                             removeFromCart(item.id)
-                                        }
+                                        }}
                                         className="text-red-500 text-sm font-semibold"
                                     >
                                         🗑️ Remove

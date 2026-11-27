@@ -1,10 +1,12 @@
 
+
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { supabase } from "./supabase";
 import Footer from "./Footer";
 
 function OrderDetails() {
+    const navigate = useNavigate();
     const { id } = useParams();
 
     const [order, setOrder] = useState(null);
@@ -48,7 +50,7 @@ function OrderDetails() {
 
             setOrder(orderData);
 
-            // Fetch products in this order
+            // Fetch order items
             const { data: itemData, error: itemError } =
                 await supabase
                     .from("order_items")
@@ -62,7 +64,47 @@ function OrderDetails() {
                 return;
             }
 
-            setItems(itemData || []);
+            const orderItems = itemData || [];
+
+            // Get product IDs
+            const productIds = [
+                ...new Set(
+                    orderItems
+                        .map((item) => item.product_id)
+                        .filter(Boolean)
+                ),
+            ];
+
+            let productImages = {};
+
+            // Fetch images from products table
+            if (productIds.length > 0) {
+                const { data: products, error: productsError } =
+                    await supabase
+                        .from("products")
+                        .select("id, image_url")
+                        .in("id", productIds);
+
+                if (productsError) {
+                    console.error("PRODUCT IMAGES ERROR:", productsError);
+                } else {
+                    productImages = Object.fromEntries(
+                        (products || []).map((product) => [
+                            product.id,
+                            product.image_url,
+                        ])
+                    );
+                }
+            }
+
+            // Attach image URL to each order item
+            const updatedItems = orderItems.map((item) => ({
+                ...item,
+                image_url: productImages[item.product_id] || null,
+            }));
+
+            setItems(updatedItems);
+
         } catch (error) {
             console.error("FETCH ORDER ERROR:", error);
         } finally {
@@ -101,6 +143,12 @@ function OrderDetails() {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
         })}`;
+
+    const openProduct = (productId) => {
+        if (productId) {
+            navigate(`/product/${productId}`);
+        }
+    };
 
     if (loading) {
         return (
@@ -281,23 +329,55 @@ function OrderDetails() {
                                     {items.map((item) => (
                                         <div
                                             key={item.id}
-                                            className="py-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3"
+                                            className="py-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3"
                                         >
                                             {/* Product Information */}
-                                            <div className="min-w-0">
-                                                <h3 className="font-semibold text-gray-900 text-sm sm:text-base whitespace-normal break-words">
-                                                    {item.product_name ||
-                                                        "Unnamed Product"}
-                                                </h3>
+                                            <div className="min-w-0 flex items-center gap-3">
 
-                                                <p className="text-xs sm:text-sm text-gray-500 mt-1">
-                                                    Price:{" "}
-                                                    {formatPrice(item.price)}
-                                                </p>
+                                                {/* Clickable Product Image */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        openProduct(item.product_id)
+                                                    }
+                                                    disabled={!item.product_id}
+                                                    className="w-14 h-14 shrink-0 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 flex items-center justify-center disabled:cursor-default"
+                                                >
+                                                    {item.image_url ? (
+                                                        <img
+                                                            src={item.image_url}
+                                                            alt={item.product_name || "Product"}
+                                                            loading="lazy"
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    ) : (
+                                                        <span className="text-2xl">
+                                                            🛒
+                                                        </span>
+                                                    )}
+                                                </button>
 
-                                                <p className="text-xs sm:text-sm text-gray-500">
-                                                    Quantity: {item.quantity}
-                                                </p>
+                                                {/* Product Name and Details */}
+                                                <div className="min-w-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            openProduct(item.product_id)
+                                                        }
+                                                        disabled={!item.product_id}
+                                                        className="font-semibold text-gray-900 text-sm sm:text-base text-left break-words hover:text-blue-600 transition disabled:cursor-default"
+                                                    >
+                                                        {item.product_name || "Unnamed Product"}
+                                                    </button>
+
+                                                    <p className="text-xs sm:text-sm text-gray-500 mt-1">
+                                                        Price: {formatPrice(item.price)}
+                                                    </p>
+
+                                                    <p className="text-xs sm:text-sm text-gray-500">
+                                                        Quantity: {item.quantity}
+                                                    </p>
+                                                </div>
                                             </div>
 
                                             {/* Product Subtotal */}
@@ -305,9 +385,7 @@ function OrderDetails() {
                                                 <p className="font-bold text-gray-900 text-sm sm:text-base whitespace-nowrap">
                                                     {formatPrice(
                                                         Number(item.price || 0) *
-                                                        Number(
-                                                            item.quantity || 0
-                                                        )
+                                                        Number(item.quantity || 0)
                                                     )}
                                                 </p>
 
@@ -320,7 +398,7 @@ function OrderDetails() {
                                 </div>
                             </div>
 
-                            {/* Products Subtotal - Always Visible */}
+                            {/* Products Subtotal */}
                             <div className="border-t border-gray-200 pt-4 mt-3 flex justify-between items-center gap-4">
                                 <span className="text-sm sm:text-base text-gray-600 font-medium">
                                     Products subtotal

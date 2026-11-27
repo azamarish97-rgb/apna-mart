@@ -64,6 +64,41 @@ function AdminOrders() {
                 return;
             }
 
+            // GET UNIQUE PRODUCT IDS
+            const productIds = [
+                ...new Set(
+                    (items || [])
+                        .map((item) => item.product_id)
+                        .filter(Boolean)
+                ),
+            ];
+
+            // FETCH PRODUCT IMAGES
+            let productImages = {};
+
+            if (productIds.length > 0) {
+                const { data: products, error: productsError } =
+                    await supabase
+                        .from("products")
+                        .select("id, image_url")
+                        .in("id", productIds);
+
+                if (productsError) {
+                    console.error(
+                        "PRODUCT IMAGES ERROR:",
+                        productsError
+                    );
+                } else {
+                    productImages = Object.fromEntries(
+                        (products || []).map((product) => [
+                            product.id,
+                            product.image_url,
+                        ])
+                    );
+                }
+            }
+
+            // GROUP ORDER ITEMS WITH IMAGES
             const groupedItems = {};
 
             (items || []).forEach((item) => {
@@ -73,10 +108,14 @@ function AdminOrders() {
                     groupedItems[key] = [];
                 }
 
-                groupedItems[key].push(item);
+                groupedItems[key].push({
+                    ...item,
+                    image_url: productImages[item.product_id] || null,
+                });
             });
 
             setOrderItems(groupedItems);
+
         } catch (error) {
             console.error("FETCH ORDERS ERROR:", error);
             alert("Orders load failed ❌");
@@ -163,7 +202,7 @@ function AdminOrders() {
         setUpdating(orderId);
 
         try {
-            // Delete order items first
+            // DELETE ORDER ITEMS FIRST
             const { error: itemsError } = await supabase
                 .from("order_items")
                 .delete()
@@ -245,6 +284,13 @@ function AdminOrders() {
         }
     };
 
+    // OPEN PRODUCT PAGE
+    const openProduct = (productId) => {
+        if (productId) {
+            navigate(`/product/${productId}`);
+        }
+    };
+
     // FILTER ORDERS
     const filteredOrders = orders.filter((order) => {
         const searchText = search.toLowerCase().trim();
@@ -281,6 +327,7 @@ function AdminOrders() {
     return (
         <main className="min-h-screen bg-gray-50 px-2 sm:px-4 lg:px-5 py-3 sm:py-5">
             <div className="max-w-[1600px] mx-auto">
+
                 {/* HEADER */}
                 <div className="bg-white rounded-xl shadow-sm p-3 sm:p-4 mb-4">
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -303,8 +350,8 @@ function AdminOrders() {
                                 onClick={handleEnableNotifications}
                                 disabled={pushLoading}
                                 className={`px-4 py-2.5 rounded-lg font-semibold text-sm transition ${pushEnabled
-                                        ? "bg-green-600 text-white"
-                                        : "bg-orange-500 hover:bg-orange-600 text-white"
+                                    ? "bg-green-600 text-white"
+                                    : "bg-orange-500 hover:bg-orange-600 text-white"
                                     }`}
                             >
                                 {pushLoading
@@ -458,9 +505,7 @@ function AdminOrders() {
                                                     {order.created_at
                                                         ? new Date(
                                                             order.created_at
-                                                        ).toLocaleString(
-                                                            "en-IN"
-                                                        )
+                                                        ).toLocaleString("en-IN")
                                                         : "Date unavailable"}
                                                 </p>
                                             </div>
@@ -520,8 +565,6 @@ function AdminOrders() {
                                         </div>
 
                                         {/* ORDERED PRODUCTS */}
-
-                                        {/* ORDERED PRODUCTS */}
                                         <div className="mt-3 bg-blue-50 border border-blue-100 rounded-lg p-3 min-w-0">
                                             <div className="flex items-center justify-between gap-2 mb-3">
                                                 <h3 className="font-bold text-sm text-gray-800">
@@ -547,19 +590,51 @@ function AdminOrders() {
                                                                     key={item.id}
                                                                     className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-blue-100 last:border-0 pb-3 last:pb-0"
                                                                 >
-                                                                    <div className="min-w-0">
-                                                                        <p className="font-semibold text-sm text-gray-800 whitespace-normal break-words">
-                                                                            {item.product_name || "Unnamed Product"}
-                                                                        </p>
+                                                                    {/* PRODUCT INFORMATION */}
+                                                                    <div className="min-w-0 flex items-center gap-3">
 
-                                                                        <p className="text-xs text-gray-500 mt-1">
-                                                                            ₹{Number(item.price || 0).toFixed(2)}
-                                                                            {" × "}
-                                                                            {item.quantity}
-                                                                        </p>
+                                                                        {/* CLICKABLE IMAGE */}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => openProduct(item.product_id)}
+                                                                            disabled={!item.product_id}
+                                                                            className="w-14 h-14 shrink-0 rounded-xl overflow-hidden bg-white border border-gray-200 flex items-center justify-center disabled:cursor-default"
+                                                                        >
+                                                                            {item.image_url ? (
+                                                                                <img
+                                                                                    src={item.image_url}
+                                                                                    alt={item.product_name || "Product"}
+                                                                                    loading="lazy"
+                                                                                    className="w-full h-full object-cover"
+                                                                                />
+                                                                            ) : (
+                                                                                <span className="text-2xl">
+                                                                                    🛒
+                                                                                </span>
+                                                                            )}
+                                                                        </button>
+
+                                                                        {/* PRODUCT NAME */}
+                                                                        <div className="min-w-0">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => openProduct(item.product_id)}
+                                                                                disabled={!item.product_id}
+                                                                                className="font-semibold text-sm text-gray-800 text-left whitespace-normal break-words hover:text-blue-600 transition disabled:cursor-default"
+                                                                            >
+                                                                                {item.product_name || "Unnamed Product"}
+                                                                            </button>
+
+                                                                            <p className="text-xs text-gray-500 mt-1">
+                                                                                ₹{Number(item.price || 0).toFixed(2)}
+                                                                                {" × "}
+                                                                                {item.quantity}
+                                                                            </p>
+                                                                        </div>
                                                                     </div>
 
-                                                                    <p className="font-bold text-sm text-gray-900 text-right whitespace-nowrap">
+                                                                    {/* SUBTOTAL */}
+                                                                    <p className="font-bold text-sm text-gray-900 text-right whitespace-nowrap self-center">
                                                                         ₹
                                                                         {(
                                                                             Number(item.price || 0) *

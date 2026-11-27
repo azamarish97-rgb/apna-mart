@@ -1,10 +1,5 @@
 
-import {
-    useCallback,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
@@ -29,26 +24,20 @@ function AllProducts() {
         increaseQuantity,
     } = useCart();
 
-    // =====================================================
     // REFS
-    // =====================================================
-
     const pageRef = useRef(0);
     const loadingRef = useRef(false);
     const hasMoreRef = useRef(true);
     const requestIdRef = useRef(0);
+    const loadMoreRef = useRef(null);
 
-    // Change this to 5 products per request
+    // Ek request mein sirf 5 products
     const BATCH_SIZE = 5;
 
-    // Fetch only the columns needed by the product cards
     const PRODUCT_COLUMNS =
         "id, name, price, offer_price, stock, category, weight, description, image_url, created_at";
 
-    // =====================================================
     // DISCOUNT
-    // =====================================================
-
     const getDiscount = (price, offerPrice) => {
         if (
             price == null ||
@@ -66,22 +55,12 @@ function AllProducts() {
         );
     };
 
-    // =====================================================
     // LOAD PRODUCTS
-    // =====================================================
-
     const loadProducts = useCallback(
         async (reset = false) => {
-            // Ignore duplicate requests
-            if (!reset && loadingRef.current) {
-                return;
-            }
+            if (!reset && loadingRef.current) return;
+            if (!reset && !hasMoreRef.current) return;
 
-            if (!reset && !hasMoreRef.current) {
-                return;
-            }
-
-            // A new category/load cancels older results
             if (reset) {
                 requestIdRef.current += 1;
                 loadingRef.current = false;
@@ -107,13 +86,6 @@ function AllProducts() {
             const from = pageRef.current * BATCH_SIZE;
             const to = from + BATCH_SIZE - 1;
 
-            console.log(
-                "Loading products:",
-                from,
-                "to",
-                to
-            );
-
             try {
                 let query = supabase
                     .from("products")
@@ -133,16 +105,12 @@ function AllProducts() {
 
                 const { data, error } = await query;
 
-                // Ignore outdated category requests
                 if (requestId !== requestIdRef.current) {
                     return;
                 }
 
                 if (error) {
-                    console.error(
-                        "SUPABASE PRODUCTS ERROR:",
-                        error
-                    );
+                    console.error("PRODUCT ERROR:", error);
 
                     setFetchError(true);
                     setHasMore(false);
@@ -151,11 +119,6 @@ function AllProducts() {
                 }
 
                 const newProducts = data || [];
-
-                console.log(
-                    "Products received:",
-                    newProducts.length
-                );
 
                 if (reset) {
                     setProducts(newProducts);
@@ -166,7 +129,6 @@ function AllProducts() {
                     ]);
                 }
 
-                // Advance the page after a successful request
                 pageRef.current += 1;
 
                 const moreAvailable =
@@ -175,19 +137,12 @@ function AllProducts() {
                 hasMoreRef.current = moreAvailable;
                 setHasMore(moreAvailable);
 
-                if (!moreAvailable) {
-                    console.log("All products loaded");
-                }
             } catch (error) {
                 if (requestId === requestIdRef.current) {
-                    console.error(
-                        "PRODUCT FETCH ERROR:",
-                        error
-                    );
+                    console.error("FETCH ERROR:", error);
                     setFetchError(true);
                 }
             } finally {
-                // Old requests must not reset new request state
                 if (requestId === requestIdRef.current) {
                     loadingRef.current = false;
                     setLoading(false);
@@ -198,69 +153,63 @@ function AllProducts() {
         [selectedCategory]
     );
 
-    // =====================================================
     // FIRST LOAD / CATEGORY CHANGE
-    // =====================================================
-
     useEffect(() => {
         loadProducts(true);
 
         return () => {
-            // Invalidate any outstanding request
             requestIdRef.current += 1;
             loadingRef.current = false;
         };
     }, [loadProducts]);
 
-    // =====================================================
-    // INFINITE SCROLL
-    // =====================================================
-
+    // SMART AUTO LOADING
     useEffect(() => {
-        const handleScroll = () => {
-            if (loadingRef.current) return;
-            if (!hasMoreRef.current) return;
+        if (
+            loading ||
+            loadingMore ||
+            !hasMore ||
+            fetchError
+        ) {
+            return;
+        }
 
-            const scrollTop = window.scrollY;
-            const windowHeight = window.innerHeight;
-            const documentHeight =
-                document.documentElement.scrollHeight;
+        const element = loadMoreRef.current;
 
-            const distanceFromBottom =
-                documentHeight - (scrollTop + windowHeight);
-
-            // Fetch the next batch near the bottom
-            if (distanceFromBottom <= 500) {
-                loadProducts(false);
+        if (!element) return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0].isIntersecting) {
+                    loadProducts(false);
+                }
+            },
+            {
+                root: null,
+                rootMargin: "700px 0px",
+                threshold: 0.1,
             }
-        };
-
-        window.addEventListener(
-            "scroll",
-            handleScroll,
-            { passive: true }
         );
 
+        observer.observe(element);
+
         return () => {
-            window.removeEventListener(
-                "scroll",
-                handleScroll
-            );
+            observer.disconnect();
         };
-    }, [loadProducts]);
+    }, [
+        loading,
+        loadingMore,
+        hasMore,
+        fetchError,
+        products.length,
+        loadProducts,
+    ]);
 
-    // =====================================================
     // PRODUCT NAVIGATION
-    // =====================================================
-
     const openProduct = (productId) => {
         navigate(`/product/${productId}`);
     };
 
-    // =====================================================
     // INITIAL LOADING
-    // =====================================================
-
     if (loading) {
         return (
             <main className="min-h-screen bg-[var(--page-bg)] px-5 py-10">
@@ -279,16 +228,11 @@ function AllProducts() {
         );
     }
 
-    // =====================================================
-    // MAIN UI
-    // =====================================================
-
     return (
         <main className="bg-[var(--page-bg)] min-h-screen px-4 sm:px-5 py-8 sm:py-10">
             <div className="max-w-7xl mx-auto">
 
                 {/* HEADER */}
-
                 <div className="mb-7 sm:mb-8">
                     <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-main)]">
                         {selectedCategory
@@ -302,7 +246,6 @@ function AllProducts() {
                 </div>
 
                 {/* ERROR */}
-
                 {fetchError ? (
                     <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
                         <div className="text-5xl mb-4">⚠️</div>
@@ -317,14 +260,12 @@ function AllProducts() {
 
                         <button
                             onClick={() => loadProducts(true)}
-                            className="mt-5 bg-[var(--primary)] text-white px-6 py-3 rounded-xl font-semibold hover:bg-[var(--primary-dark)]"
+                            className="mt-5 bg-[var(--primary)] text-white px-6 py-3 rounded-xl font-semibold"
                         >
                             Try Again
                         </button>
                     </div>
                 ) : products.length === 0 ? (
-                    /* NO PRODUCTS */
-
                     <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
                         <div className="text-6xl mb-4">📦</div>
 
@@ -339,7 +280,6 @@ function AllProducts() {
                 ) : (
                     <>
                         {/* PRODUCT GRID */}
-
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
                             {products.map((product) => {
                                 const discount = getDiscount(
@@ -366,8 +306,7 @@ function AllProducts() {
                                         key={product.id}
                                         className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition duration-300 border border-gray-100"
                                     >
-                                        {/* CLICKABLE PRODUCT AREA */}
-
+                                        {/* PRODUCT AREA */}
                                         <div
                                             onClick={() =>
                                                 openProduct(product.id)
@@ -375,7 +314,6 @@ function AllProducts() {
                                             className="cursor-pointer"
                                         >
                                             {/* IMAGE */}
-
                                             <div className="relative h-40 sm:h-48 bg-[var(--primary-light)] flex items-center justify-center overflow-hidden">
                                                 {product.image_url ? (
                                                     <img
@@ -395,8 +333,6 @@ function AllProducts() {
                                                     </span>
                                                 )}
 
-                                                {/* DISCOUNT */}
-
                                                 {hasOffer && discount > 0 && (
                                                     <span className="absolute top-2 left-2 bg-red-500 text-white text-xs sm:text-sm font-bold px-2 py-1 rounded-lg">
                                                         {discount}% OFF
@@ -405,7 +341,6 @@ function AllProducts() {
                                             </div>
 
                                             {/* CONTENT */}
-
                                             <div className="p-3 sm:p-4">
                                                 <p className="text-xs sm:text-sm text-gray-500 truncate">
                                                     {product.category || "Grocery"}
@@ -428,7 +363,6 @@ function AllProducts() {
                                                 )}
 
                                                 {/* PRICE */}
-
                                                 <div className="mt-3">
                                                     {hasOffer ? (
                                                         <div className="flex items-center gap-2 flex-wrap">
@@ -448,7 +382,6 @@ function AllProducts() {
                                                 </div>
 
                                                 {/* STOCK */}
-
                                                 <div className="mt-2">
                                                     {stock > 0 ? (
                                                         <p className="text-xs sm:text-sm text-gray-600">
@@ -464,7 +397,6 @@ function AllProducts() {
                                         </div>
 
                                         {/* CART CONTROLS */}
-
                                         <div className="px-3 pb-3 sm:px-4 sm:pb-4">
                                             {stock > 0 && cartItem ? (
                                                 <div className="flex items-center justify-between border border-gray-200 rounded-xl overflow-hidden">
@@ -516,40 +448,27 @@ function AllProducts() {
                             })}
                         </div>
 
-                        {/* LOADING MORE */}
+                        {/* SMART LOADING AREA */}
+                        <div
+                            ref={loadMoreRef}
+                            className="w-full min-h-10 flex items-center justify-center py-5"
+                        >
+                            {loadingMore && (
+                                <div className="flex flex-col items-center">
+                                    <div className="w-8 h-8 border-4 border-gray-300 border-t-[var(--primary)] rounded-full animate-spin" />
 
-                        {loadingMore && (
-                            <div className="w-full py-10 flex flex-col items-center justify-center">
-                                <div className="w-8 h-8 border-4 border-gray-300 border-t-[var(--primary)] rounded-full animate-spin" />
+                                    <p className="text-sm text-gray-500 mt-3">
+                                        Loading more products...
+                                    </p>
+                                </div>
+                            )}
 
-                                <p className="text-sm text-gray-500 mt-3">
-                                    Loading more products...
-                                </p>
-                            </div>
-                        )}
-
-                        {/* RETRY LOAD MORE */}
-
-                        {!loadingMore && hasMore && (
-                            <div className="text-center py-5">
-                                <button
-                                    onClick={() => loadProducts(false)}
-                                    className="text-[var(--primary)] font-semibold hover:underline"
-                                >
-                                    Load more products
-                                </button>
-                            </div>
-                        )}
-
-                        {/* ALL LOADED */}
-
-                        {!loadingMore && !hasMore && (
-                            <div className="w-full py-10 text-center">
+                            {!hasMore && !loadingMore && (
                                 <p className="text-sm text-gray-500">
                                     🎉 All products loaded
                                 </p>
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </>
                 )}
             </div>

@@ -16,6 +16,7 @@ import {
     ChevronRight,
     Palette,
     Check,
+    Users,
 } from "lucide-react";
 
 import { supabase } from "./supabase";
@@ -476,7 +477,7 @@ function Navbar() {
                                 to="/products"
                                 className="px-3 py-2 rounded-lg font-semibold hover:bg-white/15 transition"
                             >
-                                Products
+                                Products 
                             </Link>
 
                             {user ? (
@@ -487,6 +488,15 @@ function Navbar() {
                                     >
                                         My Orders
                                     </Link>
+
+                                    {profile?.role === "admin" && (
+                                        <Link
+                                            to="/account"
+                                            className="px-3 py-2 rounded-lg font-semibold hover:bg-white/15 transition"
+                                        >
+                                            Accounts
+                                        </Link>
+                                    )}
 
                                     {!isScrolled && (
                                         <div className="flex items-center gap-2 px-2 py-2 max-w-36">
@@ -771,6 +781,25 @@ function Navbar() {
 
                                         <ChevronRight size={17} />
                                     </Link>
+
+
+                                    {profile?.role === "admin" && (
+                                        <Link
+                                            to="/account"
+                                            onClick={closeMenu}
+                                            className="flex items-center justify-between px-4 py-3.5 rounded-xl hover:bg-[var(--primary-light)] transition font-medium"
+                                        >
+                                            <span className="flex items-center gap-4">
+                                                <Users
+                                                    size={20}
+                                                    className="text-[var(--primary)]"
+                                                />
+                                                Accounts
+                                            </span>
+
+                                            <ChevronRight size={17} />
+                                        </Link>
+                                    )}
 
                                     {profile?.role === "admin" && (
                                         <Link

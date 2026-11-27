@@ -23,6 +23,7 @@ import AdminDashboard from "./AdminDashboard";
 import Search from "./Search";
 import BottomNav from "./BottomNav";
 import WelcomeScreen from "./WelcomeScreen";
+import Account from "./Account";
 
 function AppLayout() {
   const location = useLocation();
@@ -53,6 +54,7 @@ function AppLayout() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/search" element={<Search />} />
+          <Route path="/account" element={<Account />} />
         </Routes>
       </main>
 

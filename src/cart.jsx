@@ -362,6 +362,7 @@ function Cart() {
 
                             <div
                                 key={item.id}
+                                onClick={() => navigate(`/product/${item.id}`)}
                                 className="bg-white rounded-xl shadow-sm p-3 sm:p-5"
                             >
 
@@ -399,9 +400,10 @@ function Cart() {
                                         <div className="flex items-center gap-2 mt-3">
 
                                             <button
-                                                onClick={() =>
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
                                                     decreaseQuantity(item.id)
-                                                }
+                                                }}
                                                 className="w-8 h-8 sm:w-9 sm:h-9 border rounded-md flex items-center justify-center text-lg font-bold hover:bg-gray-100"
                                             >
                                                 −
@@ -412,10 +414,18 @@ function Cart() {
                                             </span>
 
                                             <button
-                                                onClick={() =>
-                                                    increaseQuantity(item.id)
-                                                }
-                                                className="w-8 h-8 sm:w-9 sm:h-9 border rounded-md flex items-center justify-center text-lg font-bold hover:bg-gray-100"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+
+                                                    if (item.quantity < item.stock) {
+                                                        increaseQuantity(item.id);
+                                                    }
+                                                }}
+                                                disabled={item.quantity >= item.stock}
+                                                className={`px-3 py-1 rounded ${item.quantity >= item.stock
+                                                        ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                                                        : "bg-green-600 text-white"
+                                                    }`}
                                             >
                                                 +
                                             </button>
@@ -435,9 +445,10 @@ function Cart() {
                                         </p>
 
                                         <button
-                                            onClick={() =>
+                                            onClick={(e) => {
+                                                e.stopPropagation();
                                                 removeFromCart(item.id)
-                                            }
+                                             } }
                                             className="text-red-500 text-sm mt-5 hover:text-red-700"
                                         >
                                             Remove

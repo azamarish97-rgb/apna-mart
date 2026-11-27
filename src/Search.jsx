@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
+import { useNavigate } from "react-router-dom";
 
 function Search() {
+
+    const navigate = useNavigate();
     const { cart, addToCart, increaseQuantity, decreaseQuantity } = useCart();
 
     const [search, setSearch] = useState("");
@@ -316,8 +319,8 @@ function Search() {
                         <button
                             onClick={startVoiceSearch}
                             className={`text-lg px-1 transition ${listening
-                                    ? "text-red-500 scale-110"
-                                    : "text-gray-500 hover:text-blue-600"
+                                ? "text-red-500 scale-110"
+                                : "text-gray-500 hover:text-blue-600"
                                 }`}
                             title="Voice Search"
                         >
@@ -511,7 +514,8 @@ function Search() {
                         return (
                             <div
                                 key={product.id}
-                                className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition"
+                                onClick={() => navigate(`/product/${product.id}`)}
+                                className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition cursor-pointer"
                             >
 
                                 {/* Image */}
@@ -581,11 +585,11 @@ function Search() {
 
                                             {quantity === 0 ? (
                                                 <button
-                                                    onClick={() =>
-                                                        addToCart(
-                                                            product
-                                                        )
-                                                    }
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        addToCart(product)
+
+                                                    }}
                                                     className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-semibold transition"
                                                 >
                                                     🛒 Add to Cart
@@ -594,11 +598,12 @@ function Search() {
                                                 <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-xl overflow-hidden">
 
                                                     <button
-                                                        onClick={() =>
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
                                                             decreaseQuantity(
                                                                 product.id
                                                             )
-                                                        }
+                                                        }}
                                                         className="w-10 h-10 text-xl font-bold text-blue-600 hover:bg-blue-100"
                                                     >
                                                         −
@@ -609,24 +614,21 @@ function Search() {
                                                     </span>
 
                                                     <button
-                                                        onClick={() => {
-                                                            if (
-                                                                quantity <
-                                                                product.stock
-                                                            ) {
-                                                                increaseQuantity(
-                                                                    product.id
-                                                                );
-                                                            }
-                                                        }}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+
+                                                                if (quantity < product.stock) {
+                                                                    increaseQuantity(product.id);
+                                                                }
+                                                            }}
                                                         disabled={
                                                             quantity >=
                                                             product.stock
                                                         }
                                                         className={`w-10 h-10 text-xl font-bold ${quantity >=
-                                                                product.stock
-                                                                ? "text-gray-300 cursor-not-allowed"
-                                                                : "text-blue-600 hover:bg-blue-100"
+                                                            product.stock
+                                                            ? "text-gray-300 cursor-not-allowed"
+                                                            : "text-blue-600 hover:bg-blue-100"
                                                             }`}
                                                     >
                                                         +

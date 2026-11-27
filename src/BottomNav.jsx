@@ -1,6 +1,14 @@
+
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { Home, Grid3x3, ShoppingCart, Package, User } from "lucide-react";
+import {
+    Home,
+    Grid3x3,
+    ShoppingCart,
+    Package,
+    User,
+} from "lucide-react";
+
 import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
 
@@ -9,8 +17,35 @@ function BottomNav() {
     const { cart } = useCart();
 
     const [user, setUser] = useState(null);
+    const [profile, setProfile] = useState(null);
 
-    const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
+    const cartCount = cart.reduce(
+        (total, item) => total + item.quantity,
+        0
+    );
+
+    // ================= LOAD USER PROFILE =================
+
+    const loadProfile = async (currentUser) => {
+        if (!currentUser) {
+            setProfile(null);
+            return;
+        }
+
+        const { data, error } = await supabase
+            .from("profiles")
+            .select("full_name, mobile, email, role")
+            .eq("id", currentUser.id)
+            .maybeSingle();
+
+        if (error) {
+            console.error("Profile loading error:", error);
+            setProfile(null);
+            return;
+        }
+
+        setProfile(data);
+    };
 
     // ================= AUTH STATE =================
 
@@ -19,16 +54,23 @@ function BottomNav() {
             const {
                 data: { user },
             } = await supabase.auth.getUser();
+
             setUser(user);
+            await loadProfile(user);
         };
 
         loadUser();
 
         const {
             data: { subscription },
-        } = supabase.auth.onAuthStateChange((_event, session) => {
-            setUser(session?.user ?? null);
-        });
+        } = supabase.auth.onAuthStateChange(
+            async (_event, session) => {
+                const currentUser = session?.user ?? null;
+
+                setUser(currentUser);
+                await loadProfile(currentUser);
+            }
+        );
 
         return () => subscription.unsubscribe();
     }, []);
@@ -36,18 +78,28 @@ function BottomNav() {
     // ================= ACCOUNT CLICK =================
 
     const handleAccountClick = () => {
-        if (user) {
-            navigate("/my-orders"); // logged in -> account/orders area
-        } else {
+        if (!user) {
             navigate("/login");
+            return;
+        }
+
+        if (profile?.role === "admin") {
+            navigate("/account");
+        } else {
+            navigate("/my-orders");
         }
     };
+
+    const accountLabel = !user
+        ? "Login"
+        : profile?.role === "admin"
+            ? "Accounts"
+            : "Account";
 
     const navItems = [
         { to: "/", icon: Home, label: "Home" },
         { to: "/products", icon: Grid3x3, label: "Products" },
         { to: "/my-orders", icon: Package, label: "Orders" },
-        { to: "/login", icon: User, label: "Account" },
     ];
 
     return (
@@ -62,31 +114,39 @@ function BottomNav() {
                     {/* LEFT 2 ITEMS */}
 
                     {navItems.slice(0, 2).map((item) => (
-                        <TabLink key={item.to} item={item} />
+                        <TabLink
+                            key={item.to}
+                            item={item}
+                        />
                     ))}
 
-                    {/* CENTER SPACER for floating cart button */}
+                    {/* CENTER SPACER */}
 
                     <div className="w-16 flex-shrink-0"></div>
 
-                    {/* RIGHT 2 ITEMS */}
+                    {/* RIGHT ORDERS ITEM */}
 
-                    {navItems.slice(2).map((item) =>
-                        item.label === "Account" ? (
-                            <button
-                                key={item.to}
-                                onClick={handleAccountClick}
-                                className="relative flex flex-col items-center justify-center gap-0.5 px-3 py-2.5 text-gray-500 hover:text-gray-700 transition"
-                            >
-                                <User size={22} />
-                                <span className="text-[10px] font-medium">
-                                    {user ? "Account" : "Login"}
-                                </span>
-                            </button>
-                        ) : (
-                            <TabLink key={item.to} item={item} />
-                        )
-                    )}
+                    <TabLink item={navItems[2]} />
+
+                    {/* ACCOUNT BUTTON */}
+
+                    <button
+                        onClick={handleAccountClick}
+                        className="relative flex flex-col items-center justify-center gap-0.5 px-3 py-2.5 text-gray-500 hover:text-gray-700 transition"
+                    >
+                        <User
+                            size={22}
+                            className={
+                                profile?.role === "admin"
+                                    ? "text-green-600"
+                                    : "text-gray-500"
+                            }
+                        />
+
+                        <span className="text-[10px] font-medium">
+                            {accountLabel}
+                        </span>
+                    </button>
 
                 </div>
 
@@ -105,7 +165,11 @@ function BottomNav() {
                                 : "bg-blue-600"
                             }`}
                     >
-                        <ShoppingCart size={24} className="text-white" strokeWidth={2.2} />
+                        <ShoppingCart
+                            size={24}
+                            className="text-white"
+                            strokeWidth={2.2}
+                        />
 
                         {cartCount > 0 && (
                             <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full border-2 border-white">
@@ -135,11 +199,18 @@ function TabLink({ item }) {
                 <>
                     <Icon
                         size={22}
-                        className={isActive ? "text-green-600" : "text-gray-500"}
+                        className={
+                            isActive
+                                ? "text-green-600"
+                                : "text-gray-500"
+                        }
                         strokeWidth={isActive ? 2.5 : 2}
                     />
+
                     <span
-                        className={`text-[10px] font-medium ${isActive ? "text-green-600" : "text-gray-500"
+                        className={`text-[10px] font-medium ${isActive
+                                ? "text-green-600"
+                                : "text-gray-500"
                             }`}
                     >
                         {item.label}

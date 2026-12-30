@@ -68,19 +68,9 @@ function Banner() {
 
     if (loading) {
         return (
-            <div
-                className="
-                    w-full
-                    h-40
-                    sm:h-56
-                    md:h-72
-                    rounded-2xl
-                    animate-pulse
-                    mx-auto
-                    max-w-7xl
-                    bg-[var(--primary-light)]
-                "
-            />
+            <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-3 sm:pt-6">
+                <div className="w-full aspect-[5/2] sm:aspect-[4/1] rounded-2xl animate-pulse bg-[var(--primary-light)]" />
+            </div>
         );
     }
 
@@ -97,7 +87,7 @@ function Banner() {
     // =====================================================
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-5 pt-4 sm:pt-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-3 sm:pt-6">
 
             <Swiper
                 modules={[Autoplay, Pagination]}
@@ -109,11 +99,19 @@ function Banner() {
                 }}
                 pagination={{
                     clickable: true,
+                    dynamicBullets: true,
+                    dynamicMainBullets: 2,
                 }}
                 speed={700}
+                style={{
+                    "--swiper-pagination-color": "#ffffff",
+                    "--swiper-pagination-bullet-inactive-color": "#ffffff",
+                    "--swiper-pagination-bullet-inactive-opacity": "0.5",
+                    "--swiper-pagination-bottom": "6px",
+                }}
                 className="rounded-2xl overflow-hidden shadow-sm"
             >
-                {banners.map((banner) => (
+                {banners.map((banner, index) => (
                     <SwiperSlide key={banner.id}>
 
                         <div
@@ -122,29 +120,15 @@ function Banner() {
                                     banner.link_url
                                 )
                             }
-                            className={`
-                                w-full
-                                h-40
-                                sm:h-56
-                                md:h-72
-                                overflow-hidden
-                                ${banner.link_url
-                                    ? "cursor-pointer"
-                                    : ""
-                                }
-                            `}
+                            className={`relative w-full aspect-[5/2] sm:aspect-[4/1] overflow-hidden bg-[var(--primary-light)] ${banner.link_url ? "cursor-pointer" : ""}`}
                         >
 
+                            {/* Image poore banner mein bharegi */}
                             <img
                                 src={banner.image_url}
                                 alt="Apna Mart Banner"
-                                className="
-                                    w-full
-                                    h-full
-                                    object-cover
-                                    block
-                                "
-                                loading="lazy"
+                                className="w-full h-full object-cover block"
+                                loading={index === 0 ? "eager" : "lazy"}
                             />
 
                         </div>

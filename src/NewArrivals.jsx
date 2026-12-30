@@ -97,20 +97,12 @@ function NewArrivals() {
 
     if (loading) {
         return (
-            <div className="max-w-7xl mx-auto px-4 sm:px-5 mt-8 sm:mt-10">
-                <div className="flex gap-3 overflow-hidden">
-                    {[...Array(4)].map((_, i) => (
+            <div className="max-w-7xl mx-auto px-3 sm:px-5 mt-6 sm:mt-10">
+                <div className="flex gap-2 sm:gap-3 overflow-hidden">
+                    {[...Array(6)].map((_, i) => (
                         <div
                             key={i}
-                            className="
-                                bg-[var(--primary-light)]
-                                rounded-2xl
-                                h-52
-                                min-w-[46%]
-                                sm:min-w-[30%]
-                                lg:min-w-[23%]
-                                animate-pulse
-                            "
+                            className="h-44 sm:h-56 min-w-[31%] sm:min-w-[23%] lg:min-w-[15%] rounded-xl bg-[var(--primary-light)] animate-pulse"
                         />
                     ))}
                 </div>
@@ -131,30 +123,18 @@ function NewArrivals() {
     // =====================================================
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-5 mt-8 sm:mt-10">
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 mt-6 sm:mt-10">
 
             {/* HEADER */}
 
-            <div className="flex items-center justify-between mb-4">
-                <h2
-                    className="
-                        text-xl
-                        sm:text-2xl
-                        font-bold
-                        text-[var(--text-main)]
-                    "
-                >
+            <div className="flex items-center justify-between mb-3">
+                <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-[var(--text-main)]">
                     🆕 New Arrivals
                 </h2>
 
                 <Link
                     to="/products"
-                    className="
-                        text-[var(--primary)]
-                        font-medium
-                        text-sm
-                        hover:underline
-                    "
+                    className="text-[var(--primary)] font-semibold text-sm hover:underline"
                 >
                     View all →
                 </Link>
@@ -162,20 +142,7 @@ function NewArrivals() {
 
             {/* HORIZONTAL SIDE SLIDER */}
 
-            <div
-                className="
-                    flex
-                    gap-3
-                    sm:gap-5
-                    overflow-x-auto
-                    overflow-y-hidden
-                    scroll-smooth
-                    snap-x
-                    snap-mandatory
-                    pb-3
-                    scrollbar-hide
-                "
-            >
+            <div className="flex gap-2 sm:gap-3 overflow-x-auto overflow-y-hidden scroll-smooth snap-x snap-mandatory pb-3 scrollbar-hide">
                 {products.map((product) => {
                     const discount = getDiscount(
                         product.price,
@@ -197,25 +164,7 @@ function NewArrivals() {
                     return (
                         <div
                             key={product.id}
-                            className="
-                                min-w-[46%]
-                                w-[46%]
-                                sm:min-w-[30%]
-                                sm:w-[30%]
-                                lg:min-w-[23%]
-                                lg:w-[23%]
-                                flex-shrink-0
-                                snap-start
-                                bg-white
-                                rounded-2xl
-                                overflow-hidden
-                                shadow-sm
-                                hover:shadow-lg
-                                transition
-                                duration-300
-                                border
-                                border-gray-100
-                            "
+                            className="group flex flex-col flex-shrink-0 snap-start w-[31%] min-w-[31%] sm:w-[23%] sm:min-w-[23%] lg:w-[15%] lg:min-w-[15%] bg-white rounded-xl overflow-hidden border border-gray-200/70 shadow-sm hover:shadow-lg hover:border-[var(--primary)] transition duration-300"
                         >
                             {/* CLICKABLE PRODUCT AREA */}
 
@@ -223,31 +172,16 @@ function NewArrivals() {
                                 onClick={() =>
                                     openProduct(product.id)
                                 }
-                                className="cursor-pointer"
+                                className="cursor-pointer flex-1"
                             >
                                 {/* IMAGE */}
 
-                                <div
-                                    className="
-                                        relative
-                                        h-32
-                                        sm:h-40
-                                        bg-[var(--primary-light)]
-                                        flex
-                                        items-center
-                                        justify-center
-                                        overflow-hidden
-                                    "
-                                >
+                                <div className="relative aspect-square bg-[var(--primary-light)] flex items-center justify-center overflow-hidden">
                                     {product.image_url ? (
                                         <img
                                             src={product.image_url}
                                             alt={product.name || "Product"}
-                                            className="
-                                                w-full
-                                                h-full
-                                                object-cover
-                                            "
+                                            className={`absolute inset-0 w-full h-full object-contain group-hover:scale-105 transition duration-300 ${stock <= 0 ? "grayscale opacity-60" : ""}`}
                                             loading="lazy"
                                             decoding="async"
                                         />
@@ -260,20 +194,7 @@ function NewArrivals() {
                                     {/* DISCOUNT */}
 
                                     {hasOffer && discount > 0 && (
-                                        <span
-                                            className="
-                                                absolute
-                                                top-2
-                                                left-2
-                                                bg-[var(--primary)]
-                                                text-white
-                                                text-xs
-                                                font-bold
-                                                px-2
-                                                py-1
-                                                rounded-lg
-                                            "
-                                        >
+                                        <span className="absolute top-0 left-0 bg-[var(--primary)] text-white text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-br-lg">
                                             {discount}% OFF
                                         </span>
                                     )}
@@ -281,81 +202,29 @@ function NewArrivals() {
 
                                 {/* DETAILS */}
 
-                                <div className="p-3">
+                                <div className="px-1.5 pt-1.5 sm:px-2.5 sm:pt-2">
 
                                     {/* NAME */}
 
-                                    <h3
-                                        className="
-                                            font-semibold
-                                            text-sm
-                                            sm:text-base
-                                            text-[var(--text-main)]
-                                            line-clamp-2
-                                            min-h-[36px]
-                                        "
-                                    >
+                                    <h3 className="text-[11px] sm:text-sm font-semibold leading-snug text-[var(--text-main)] line-clamp-2 min-h-[2.75em]">
                                         {product.name}
                                     </h3>
 
                                     {/* WEIGHT */}
 
-                                    <h3
-                                        className="
-                                            font-semibold
-                                            text-sm
-                                            sm:text-base
-                                            text-[var(--primary)]
-                                            line-clamp-2
-                                            min-h-[36px]
-                                            mt-2
-                                        "
-                                    >
+                                    <p className="text-[10px] sm:text-xs text-gray-500 truncate mt-0.5 min-h-[1.5em]">
                                         {product.weight}
-                                    </h3>
+                                    </p>
 
                                     {/* PRICE */}
 
-                                    <div className="mt-2">
-                                        {hasOffer ? (
-                                            <div
-                                                className="
-                                                    flex
-                                                    items-center
-                                                    gap-2
-                                                    flex-wrap
-                                                "
-                                            >
-                                                <span
-                                                    className="
-                                                        text-base
-                                                        sm:text-lg
-                                                        font-bold
-                                                        text-[var(--primary)]
-                                                    "
-                                                >
-                                                    ₹{product.offer_price}
-                                                </span>
+                                    <div className="flex items-baseline gap-1.5 flex-wrap mt-1">
+                                        <span className="text-sm sm:text-base font-extrabold text-[var(--text-main)]">
+                                            ₹{hasOffer ? product.offer_price : product.price}
+                                        </span>
 
-                                                <span
-                                                    className="
-                                                        text-xs
-                                                        text-gray-400
-                                                        line-through
-                                                    "
-                                                >
-                                                    ₹{product.price}
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <span
-                                                className="
-                                                    text-base
-                                                    sm:text-lg
-                                                    font-bold
-                                                    text-[var(--primary)]
-                                                "
-                                            >
+                                        {hasOffer && (
+                                            <span className="text-[10px] sm:text-xs text-gray-400 line-through">
                                                 ₹{product.price}
                                             </span>
                                         )}
@@ -365,20 +234,9 @@ function NewArrivals() {
 
                             {/* CART CONTROLS */}
 
-                            <div className="px-3 pb-3">
+                            <div className="p-1.5 sm:p-2.5">
                                 {stock > 0 && cartItem ? (
-                                    <div
-                                        className="
-                                            flex
-                                            items-center
-                                            justify-between
-                                            mt-3
-                                            border
-                                            border-gray-200
-                                            rounded-xl
-                                            overflow-hidden
-                                        "
-                                    >
+                                    <div className="flex h-7 sm:h-9 items-center justify-between rounded-lg overflow-hidden bg-[var(--primary)] text-white">
                                         <button
                                             type="button"
                                             onClick={() =>
@@ -386,24 +244,12 @@ function NewArrivals() {
                                                     product.id
                                                 )
                                             }
-                                            className="
-                                                w-9
-                                                py-2
-                                                bg-gray-100
-                                                font-bold
-                                                text-gray-700
-                                            "
+                                            className="w-7 sm:w-9 h-full font-bold"
                                         >
                                             −
                                         </button>
 
-                                        <span
-                                            className="
-                                                text-sm
-                                                font-bold
-                                                text-[var(--text-main)]
-                                            "
-                                        >
+                                        <span className="text-xs sm:text-sm font-bold">
                                             {cartItem.quantity}
                                         </span>
 
@@ -417,14 +263,7 @@ function NewArrivals() {
                                             disabled={
                                                 cartItem.quantity >= stock
                                             }
-                                            className="
-                                                w-9
-                                                py-2
-                                                bg-[var(--primary)]
-                                                text-white
-                                                font-bold
-                                                disabled:bg-gray-300
-                                            "
+                                            className="w-7 sm:w-9 h-full font-bold disabled:opacity-40"
                                         >
                                             +
                                         </button>
@@ -435,35 +274,15 @@ function NewArrivals() {
                                         onClick={() =>
                                             addToCart(product)
                                         }
-                                        className="
-                                            w-full
-                                            mt-3
-                                            bg-[var(--primary)]
-                                            text-white
-                                            py-2
-                                            rounded-xl
-                                            text-sm
-                                            font-semibold
-                                            active:scale-95
-                                            transition
-                                        "
+                                        className="w-full h-7 sm:h-9 rounded-lg border-2 border-[var(--primary)] text-[var(--primary)] text-xs font-bold hover:bg-[var(--primary)] hover:text-white active:scale-95 transition"
                                     >
-                                        🛒 Add to Cart
+                                        Add
                                     </button>
                                 ) : (
                                     <button
                                         type="button"
                                         disabled
-                                        className="
-                                            w-full
-                                            mt-3
-                                            bg-gray-200
-                                            text-gray-500
-                                            py-2
-                                            rounded-xl
-                                            text-sm
-                                            font-semibold
-                                        "
+                                        className="w-full h-7 sm:h-9 rounded-lg bg-gray-100 text-gray-500 text-[10px] sm:text-xs font-semibold"
                                     >
                                         Out of Stock
                                     </button>

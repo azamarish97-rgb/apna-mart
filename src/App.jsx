@@ -1,3 +1,4 @@
+
 import {
   BrowserRouter,
   Routes,
@@ -28,7 +29,8 @@ import Account from "./Account";
 function AppLayout() {
   const location = useLocation();
 
-  const hideNavRoutes = ["/search"];
+  // In pages par Navbar aur BottomNav dono hide rahenge
+  const hideNavRoutes = ["/search", "/products"];
 
   const hideNav =
     hideNavRoutes.includes(location.pathname) ||
@@ -58,7 +60,7 @@ function AppLayout() {
         </Routes>
       </main>
 
-      {!hideNav && <BottomNav />}
+      <BottomNav />
     </>
   );
 }

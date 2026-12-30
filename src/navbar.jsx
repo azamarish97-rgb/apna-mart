@@ -386,10 +386,10 @@ function Navbar() {
         >
             {/* HEADER BACKGROUND */}
             <div
-                className={`relative overflow-hidden bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-600 animate-gradient transition-all duration-300 ease-in-out ${isScrolled ? "shadow-md" : "shadow-lg"
+                className={`relative overflow-hidden rounded-b-[20px] bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-600 animate-gradient transition-all duration-300 ease-in-out ${isScrolled ? "shadow-md" : "shadow-lg"
                     }`}
                 style={mediaStyle}
-            >  {/* VIDEO BACKGROUND */}
+            > {/* VIDEO BACKGROUND */}
 
                 {hasMedia && navbarMedia.media_type === "video" && (
                     <video
@@ -411,8 +411,8 @@ function Navbar() {
                     {/* TOP ROW */}
 
                     <div
-                        className={`flex items-center gap-3 transition-all duration-300 ease-in-out ${isScrolled
-                                ? "min-h-[62px] sm:min-h-[68px]"
+                        className={`flex items-center gap-3 transition-all duration-300 ease-in-out  ${isScrolled
+                                ? "min-h-[64px] sm:min-h-[68px]"
                                 : "min-h-[200px] sm:min-h-[230px]"
                             }`}
                     >

@@ -1,10 +1,11 @@
 
+
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 15;
 
 function Products() {
     const [products, setProducts] = useState([]);
@@ -14,8 +15,6 @@ function Products() {
     const [fetchError, setFetchError] = useState(false);
 
     const [searchParams] = useSearchParams();
-    const navigate = useNavigate();
-
     const selectedCategory = searchParams.get("category");
 
     const sentinelRef = useRef(null);
@@ -29,8 +28,7 @@ function Products() {
         increaseQuantity,
     } = useCart();
 
-    // ================= FETCH PRODUCTS =================
-
+    // FETCH PRODUCTS
     useEffect(() => {
         let cancelled = false;
 
@@ -83,8 +81,7 @@ function Products() {
         };
     }, [selectedCategory]);
 
-    // ================= LOAD NEXT 20 PRODUCTS =================
-
+    // LOAD MORE PRODUCTS
     const loadMoreProducts = async () => {
         if (
             requestLockRef.current ||
@@ -120,6 +117,7 @@ function Products() {
 
             if (error) {
                 console.error("LOAD MORE ERROR:", error);
+                setFetchError(true);
                 return;
             }
 
@@ -138,8 +136,7 @@ function Products() {
         }
     };
 
-    // ================= INFINITE SCROLL =================
-
+    // INFINITE SCROLL
     useEffect(() => {
         const sentinel = sentinelRef.current;
 
@@ -153,9 +150,7 @@ function Products() {
                     loadMoreProducts();
                 }
             },
-            {
-                rootMargin: "300px",
-            }
+            { rootMargin: "300px" }
         );
 
         observer.observe(sentinel);
@@ -169,8 +164,7 @@ function Products() {
         selectedCategory,
     ]);
 
-    // ================= DISCOUNT =================
-
+    // DISCOUNT
     const getDiscount = (price, offerPrice) => {
         if (
             price == null ||
@@ -183,59 +177,48 @@ function Products() {
 
         return Math.round(
             ((Number(price) - Number(offerPrice)) /
-                Number(price)) *
-            100
+                Number(price)) * 100
         );
     };
 
-    // ================= INITIAL LOADING =================
-
+    // LOADING
     if (loading) {
         return (
-            <main className="min-h-screen bg-gray-50 px-5 py-10">
-                <div className="max-w-6xl mx-auto">
-                    <div className="flex justify-center items-center py-20">
-                        <div className="text-center">
-                            <div className="w-10 h-10 border-4 border-gray-300 border-t-green-600 rounded-full animate-spin mx-auto" />
-
-                            <h2 className="text-lg font-semibold text-gray-700 mt-4">
-                                Loading products...
-                            </h2>
-                        </div>
+            <main className="min-h-screen bg-[#F4F7F2] px-3 py-10">
+                <div className="flex justify-center items-center py-20">
+                    <div className="text-center">
+                        <div className="w-10 h-10 border-4 border-gray-300 border-t-green-600 rounded-full animate-spin mx-auto" />
+                        <h2 className="text-lg font-semibold text-gray-700 mt-4">
+                            Loading products...
+                        </h2>
                     </div>
                 </div>
             </main>
         );
     }
 
-    // ================= MAIN UI =================
-
     return (
-        <main className="bg-gray-50 min-h-screen px-4 sm:px-5 py-8 sm:py-10">
+        <main className="bg-[#F4F7F2] min-h-screen px-0.5 sm:px-4 py-5 sm:py-8">
             <div className="max-w-7xl mx-auto">
 
                 {/* HEADING */}
 
-                <div className="mb-7 sm:mb-8">
-                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
+                <div className="mb-5 px-1">
+                    <h1 className="text-2xl sm:text-3xl font-extrabold text-[#183B2A]">
                         {selectedCategory
                             ? `${selectedCategory} 🛒`
                             : "All Products 🛒"}
                     </h1>
 
-                    <p className="text-gray-500 mt-1">
+                    <p className="text-gray-500 text-sm mt-1">
                         Fresh products at the best prices
-                    </p>
-
-                    <p className="text-sm text-gray-400 mt-2">
-                        Showing {products.length} products
                     </p>
                 </div>
 
-                {/* FETCH ERROR */}
+                {/* ERROR */}
 
-                {fetchError ? (
-                    <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
+                {fetchError && products.length === 0 ? (
+                    <div className="bg-white p-8 text-center shadow-sm">
                         <div className="text-5xl mb-4">⚠️</div>
 
                         <h2 className="text-xl font-bold text-gray-700">
@@ -248,15 +231,13 @@ function Products() {
 
                         <button
                             onClick={() => window.location.reload()}
-                            className="mt-5 bg-green-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-green-700"
+                            className="mt-5 bg-green-600 text-white px-6 py-3 font-semibold"
                         >
                             Try Again
                         </button>
                     </div>
                 ) : products.length === 0 ? (
-                    /* NO PRODUCTS */
-
-                    <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
+                    <div className="bg-white p-10 text-center shadow-sm">
                         <div className="text-6xl mb-4">📦</div>
 
                         <h2 className="text-xl font-bold text-gray-700">
@@ -271,7 +252,7 @@ function Products() {
                     <>
                         {/* PRODUCT GRID */}
 
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-0">
                             {products.map((product) => {
                                 const discount = getDiscount(
                                     product.price,
@@ -295,57 +276,46 @@ function Products() {
                                 return (
                                     <div
                                         key={product.id}
-                                        onClick={() =>
-                                            navigate(`/product/${product.id}`)
-                                        }
-                                        className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition duration-300 border border-gray-100 cursor-pointer"
+                                        className="bg-white overflow-hidden border-r border-b border-[#E5EDE5] shadow-sm"
                                     >
                                         {/* IMAGE */}
 
-                                        <div className="relative h-40 sm:h-48 bg-gray-100 flex items-center justify-center overflow-hidden">
+                                        <div className="relative h-44 sm:h-56 bg-[#EDF3EA] overflow-hidden">
                                             {product.image_url ? (
                                                 <img
                                                     src={product.image_url}
                                                     alt={product.name || "Product"}
                                                     loading="lazy"
                                                     decoding="async"
-                                                    className="w-full h-full object-cover hover:scale-105 transition duration-300"
+                                                    className="w-full h-full object-cover"
                                                     onError={(e) => {
-                                                        e.currentTarget.style.display =
-                                                            "none";
+                                                        e.currentTarget.style.display = "none";
                                                     }}
                                                 />
                                             ) : (
-                                                <span className="text-5xl">
+                                                <div className="w-full h-full flex items-center justify-center text-5xl">
                                                     🛒
-                                                </span>
+                                                </div>
                                             )}
 
-                                            {/* DISCOUNT BADGE */}
-
                                             {hasOffer && discount > 0 && (
-                                                <span className="absolute top-2 left-2 bg-red-500 text-white text-xs sm:text-sm font-bold px-2 py-1 rounded-lg">
+                                                <span className="absolute top-2 left-2 bg-[#E34D38] text-white text-[11px] sm:text-xs font-bold px-2.5 py-1">
                                                     {discount}% OFF
                                                 </span>
                                             )}
                                         </div>
 
-                                        {/* PRODUCT CONTENT */}
+                                        {/* CONTENT */}
 
                                         <div className="p-3 sm:p-4">
-                                            {/* CATEGORY */}
 
-                                            <p className="text-xs sm:text-sm text-gray-500 truncate">
+                                            <p className="text-[10px] sm:text-xs text-[#16834A] font-semibold uppercase truncate">
                                                 {product.category || "Grocery"}
                                             </p>
 
-                                            {/* NAME */}
-
-                                            <h2 className="font-semibold text-base sm:text-lg text-gray-800 mt-1 line-clamp-2 min-h-[40px]">
+                                            <h2 className="font-bold text-sm sm:text-lg text-[#183B2A] mt-1 line-clamp-2 min-h-[40px]">
                                                 {product.name}
                                             </h2>
-
-                                            {/* WEIGHT */}
 
                                             {product.weight && (
                                                 <p className="text-xs sm:text-sm text-gray-500 mt-1">
@@ -353,20 +323,14 @@ function Products() {
                                                 </p>
                                             )}
 
-                                            {/* DESCRIPTION */}
-
-                                            {product.description && (
-                                                <p className="text-xs sm:text-sm text-gray-500 mt-2 line-clamp-2">
-                                                    {product.description}
-                                                </p>
-                                            )}
+                                          
 
                                             {/* PRICE */}
 
                                             <div className="mt-3">
                                                 {hasOffer ? (
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="text-lg sm:text-xl font-bold text-green-600">
+                                                        <span className="text-lg sm:text-xl font-extrabold text-[#16834A]">
                                                             ₹{product.offer_price}
                                                         </span>
 
@@ -375,7 +339,7 @@ function Products() {
                                                         </span>
                                                     </div>
                                                 ) : (
-                                                    <span className="text-lg sm:text-xl font-bold text-green-600">
+                                                    <span className="text-lg sm:text-xl font-extrabold text-[#16834A]">
                                                         ₹{product.price}
                                                     </span>
                                                 )}
@@ -385,82 +349,55 @@ function Products() {
 
                                             <div className="mt-2">
                                                 {stock > 0 ? (
-                                                    <p className="text-xs sm:text-sm text-gray-600">
-                                                        📦 Stock: {stock}
+                                                    <p className="text-[11px] sm:text-xs text-gray-500">
+                                                        {stock} available
                                                     </p>
                                                 ) : (
-                                                    <p className="text-xs sm:text-sm font-semibold text-red-600">
-                                                        ❌ Out of Stock
+                                                    <p className="text-xs font-bold text-red-600">
+                                                        Out of Stock
                                                     </p>
                                                 )}
                                             </div>
 
-                                            {/* CART */}
+                                            {/* CART CONTROLS */}
 
                                             {stock > 0 && cartItem ? (
-                                                <div
-                                                    onClick={(e) =>
-                                                        e.stopPropagation()
-                                                    }
-                                                    className="flex items-center justify-between mt-4 border border-gray-200 rounded-xl overflow-hidden"
-                                                >
-                                                    {/* MINUS */}
+                                                <div className="flex items-center justify-between mt-3 border border-[#16834A] overflow-hidden">
 
                                                     <button
                                                         onClick={() =>
-                                                            decreaseQuantity(
-                                                                product.id
-                                                            )
+                                                            decreaseQuantity(product.id)
                                                         }
-                                                        className="w-10 sm:w-12 py-2.5 bg-gray-100 text-xl font-bold text-gray-700 hover:bg-gray-200 transition"
+                                                        className="w-10 sm:w-12 py-2.5 bg-[#EDF3EA] text-xl font-bold text-[#16834A]"
                                                     >
                                                         −
                                                     </button>
 
-                                                    {/* QUANTITY */}
-
-                                                    <span className="font-bold text-gray-800">
+                                                    <span className="font-bold text-[#183B2A]">
                                                         {cartItem.quantity}
                                                     </span>
 
-                                                    {/* PLUS */}
-
                                                     <button
                                                         onClick={() =>
-                                                            increaseQuantity(
-                                                                product.id
-                                                            )
+                                                            increaseQuantity(product.id)
                                                         }
-                                                        disabled={
-                                                            cartItem.quantity >=
-                                                            stock
-                                                        }
-                                                        className="w-10 sm:w-12 py-2.5 bg-green-600 text-white text-xl font-bold hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition"
+                                                        disabled={cartItem.quantity >= stock}
+                                                        className="w-10 sm:w-12 py-2.5 bg-[#16834A] text-white text-xl font-bold disabled:bg-gray-300"
                                                     >
                                                         +
                                                     </button>
                                                 </div>
                                             ) : stock > 0 ? (
-                                                /* ADD TO CART */
-
                                                 <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        addToCart(product);
-                                                    }}
-                                                    className="w-full mt-4 bg-green-600 text-white py-2.5 rounded-xl font-semibold hover:bg-green-700 active:scale-95 transition"
+                                                    onClick={() => addToCart(product)}
+                                                    className="w-full mt-3 bg-[#16834A] text-white py-2.5 font-bold text-xs sm:text-sm hover:bg-[#126B3C] active:scale-95 transition"
                                                 >
-                                                    🛒 Add to Cart
+                                                    + Add to Cart
                                                 </button>
                                             ) : (
-                                                /* OUT OF STOCK */
-
                                                 <button
                                                     disabled
-                                                    onClick={(e) =>
-                                                        e.stopPropagation()
-                                                    }
-                                                    className="w-full mt-4 bg-gray-200 text-gray-500 py-2.5 rounded-xl font-semibold cursor-not-allowed"
+                                                    className="w-full mt-3 bg-gray-200 text-gray-500 py-2.5 font-semibold text-xs sm:text-sm"
                                                 >
                                                     Out of Stock
                                                 </button>
@@ -471,7 +408,7 @@ function Products() {
                             })}
                         </div>
 
-                        {/* INFINITE SCROLL SENTINEL */}
+                        {/* INFINITE SCROLL */}
 
                         {hasMore && (
                             <div
@@ -480,8 +417,6 @@ function Products() {
                                 aria-hidden="true"
                             />
                         )}
-
-                        {/* LOADING MORE */}
 
                         {loadingMore && (
                             <div className="flex justify-center items-center gap-3 py-6">
@@ -493,9 +428,7 @@ function Products() {
                             </div>
                         )}
 
-                        {/* LOAD ERROR / RETRY */}
-
-                        {!loadingMore && hasMore && !fetchError && (
+                        {!loadingMore && hasMore && (
                             <div className="text-center py-4">
                                 <button
                                     onClick={loadMoreProducts}
@@ -505,8 +438,6 @@ function Products() {
                                 </button>
                             </div>
                         )}
-
-                        {/* END OF PRODUCTS */}
 
                         {!hasMore && products.length > 0 && (
                             <p className="text-center text-gray-400 text-sm py-8">

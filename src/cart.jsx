@@ -1,14 +1,42 @@
-import { useState, useEffect } from "react";
+
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+    ArrowLeft,
+    ShoppingBag,
+    ShoppingCart,
+    Plus,
+    Minus,
+    Trash2,
+    Truck,
+    ShieldCheck,
+    MapPin,
+    Package,
+    ArrowRight,
+    CheckCircle2,
+    Loader2,
+    ShoppingBasket,
+    Tag,
+} from "lucide-react";
+
 import { useCart } from "./cartcontext";
 import { supabase } from "./supabase";
-import { useNavigate } from "react-router-dom";
 import Footer from "./Footer";
 
-
-
-
 function Cart() {
+    const navigate = useNavigate();
+
+    const {
+        cart,
+        clearCart,
+        removeFromCart,
+        increaseQuantity,
+        decreaseQuantity,
+    } = useCart();
+
     const [showCheckout, setShowCheckout] = useState(false);
+    const [orderLoading, setOrderLoading] = useState(false);
+    const [locationLoading, setLocationLoading] = useState(false);
 
     const [customer, setCustomer] = useState({
         name: "",
@@ -17,90 +45,130 @@ function Cart() {
         location: "",
     });
 
-    const [user, setUser] = useState(null);
-    const [profile, setProfile] = useState(null);
-    const [locationLoading, setLocationLoading] = useState(false);
-    const [location, setLocation] = useState(null);
+    // ---------------- PRICE CALCULATION ----------------
 
-    const {
-        cart,
-        decreaseQuantity,
-        increaseQuantity,
-        removeFromCart,
-        clearCart,
-    } = useCart();
+    const getFinalPrice = (item) => {
+        const actualPrice = Number(item.price) || 0;
+        const offerPrice = Number(item.offer_price);
 
-    const navigate = useNavigate();
+        if (
+            item.offer_price !== null &&
+            item.offer_price !== undefined &&
+            item.offer_price !== "" &&
+            offerPrice > 0 &&
+            offerPrice < actualPrice
+        ) {
+            return offerPrice;
+        }
 
-    // ================= CHECK LOGIN + LOAD PROFILE =================
-    useEffect(() => {
+        return actualPrice;
+    };
 
-        // LocalStorage se saved address nikalo
-        const savedAddress = localStorage.getItem("apnaMartAddress");
+    // Total MRP before discount
+    const mrpTotal = cart.reduce((sum, item) => {
+        return (
+            sum +
+            (Number(item.price) || 0) *
+            Number(item.quantity || 0)
+        );
+    }, 0);
 
-        const checkUser = async () => {
+    // Total after product discounts
+    const offerTotal = cart.reduce((sum, item) => {
+        return (
+            sum +
+            getFinalPrice(item) *
+            Number(item.quantity || 0)
+        );
+    }, 0);
 
-            const {
-                data: { user },
-            } = await supabase.auth.getUser();
+    // Total product discount
+    const totalSavings = Math.max(0, mrpTotal - offerTotal);
 
-            setUser(user);
+    // Delivery and handling
+    const deliveryCharge =
+        offerTotal > 0 && offerTotal < 100 ? 25 : 0;
 
-            if (!user) {
-                // Login nahi hai, phir bhi saved address load ho
-                if (savedAddress) {
-                    setCustomer((current) => ({
-                        ...current,
-                        address: savedAddress,
-                    }));
-                }
+    const handlingFee = cart.length > 0 ? 2 : 0;
 
-                return;
-            }
-
-            const { data, error } = await supabase
-                .from("profiles")
-                .select("full_name, mobile, email")
-                .eq("id", user.id)
-                .maybeSingle();
-
-            if (error) {
-                console.error("PROFILE ERROR:", error);
-                return;
-            }
-
-            setProfile(data);
-
-            // Profile + LocalStorage address ek saath load
-            setCustomer((current) => ({
-                ...current,
-                name: data?.full_name || "",
-                mobile: data?.mobile || "",
-                address: savedAddress || "",
-            }));
-        };
-
-        checkUser();
-
-    }, []);
-
-    // ================= TOTAL =================
-    const total = cart.reduce(
-        (sum, item) => sum + Number(item.price) * item.quantity,
-        0
-    );
+    // Final payable amount
+    const total = offerTotal + deliveryCharge + handlingFee;
 
     const totalItems = cart.reduce(
-        (sum, item) => sum + item.quantity,
+        (sum, item) =>
+            sum + Number(item.quantity || 0),
         0
     );
 
-    // ================= LIVE LOCATION =================
-    // ================= LIVE LOCATION =================
+    const remainingForFreeDelivery = Math.max(
+        0,
+        100 - offerTotal
+    );
 
-    const getLiveLocation = () => {
+    // ---------------- LOAD USER ----------------
+
+    useEffect(() => {
+        loadUser();
+    }, []);
+
+    async function loadUser() {
+        try {
+            const { data, error } = await supabase.auth.getSession();
+
+            if (error) throw error;
+
+            const currentUser = data?.session?.user;
+
+            if (currentUser) {
+                const { data: profile } = await supabase
+                    .from("profiles")
+                    .select("full_name, mobile")
+                    .eq("id", currentUser.id)
+                    .maybeSingle();
+
+                setCustomer((prev) => ({
+                    ...prev,
+                    name: profile?.full_name || prev.name,
+                    mobile: profile?.mobile || prev.mobile,
+                    address:
+                        localStorage.getItem("apnaMartAddress") ||
+                        prev.address,
+                }));
+            } else {
+                setCustomer((prev) => ({
+                    ...prev,
+                    name:
+                        localStorage.getItem("apnaMartGuestName") ||
+                        prev.name,
+                    mobile:
+                        localStorage.getItem("apnaMartGuestMobile") ||
+                        prev.mobile,
+                    address:
+                        localStorage.getItem("apnaMartAddress") ||
+                        prev.address,
+                }));
+            }
+        } catch (error) {
+            console.error("USER LOAD ERROR:", error);
+        }
+    }
+
+    // ---------------- INPUT HANDLER ----------------
+
+    function handleChange(e) {
+        const { name, value } = e.target;
+
+        setCustomer((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
+    }
+
+    // ---------------- GET LOCATION ----------------
+
+    function getLocation() {
         if (!navigator.geolocation) {
-            alert("Your browser does not support live location.");
+            alert("Location is not supported by your browser.");
             return;
         }
 
@@ -108,585 +176,796 @@ function Cart() {
 
         navigator.geolocation.getCurrentPosition(
             (position) => {
-                const latitude = position.coords.latitude;
-                const longitude = position.coords.longitude;
-                const accuracy = position.coords.accuracy;
+                const coordinates =
+                    `${position.coords.latitude}, ${position.coords.longitude}`;
 
-                console.log("LATITUDE:", latitude);
-                console.log("LONGITUDE:", longitude);
-                console.log("ACCURACY:", accuracy, "meters");
-
-                setLocation({
-                    latitude,
-                    longitude,
-                });
-
-                setCustomer((current) => ({
-                    ...current,
-                    location: `${latitude},${longitude}`,
+                setCustomer((prev) => ({
+                    ...prev,
+                    location: coordinates,
                 }));
 
                 setLocationLoading(false);
             },
-
             (error) => {
                 console.error("LOCATION ERROR:", error);
+                alert("Location nahi mil payi. Permission allow karein.");
                 setLocationLoading(false);
-
-                switch (error.code) {
-                    case 1:
-                        alert(
-                            "Location permission denied. Browser settings me location Allow karo."
-                        );
-                        break;
-
-                    case 2:
-                        alert(
-                            "Location unavailable. GPS/Location ON karo aur dobara try karo."
-                        );
-                        break;
-
-                    case 3:
-                        alert(
-                            "Location request timeout. Thodi der baad dobara try karo."
-                        );
-                        break;
-
-                    default:
-                        alert("Unable to get your location.");
-                }
             },
-
             {
                 enableHighAccuracy: true,
-                timeout: 30000,
-                maximumAge: 0,
+                timeout: 15000,
             }
-        );
-    };
-
-    // ================= EMPTY CART =================
-    if (cart.length === 0) {
-        return (
-            <main className="min-h-screen bg-gray-100 px-4 py-12">
-                <div className="max-w-xl mx-auto bg-white rounded-xl p-8 text-center shadow-sm">
-
-                    <div className="text-7xl mb-5">
-                        🛒
-                    </div>
-
-                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
-                        Your Cart is Empty
-                    </h1>
-
-                    <p className="text-gray-500 mt-2">
-                        Looks like you haven't added anything yet.
-                    </p>
-
-                    <button
-                        onClick={() => navigate("/products")}
-                        className="mt-6 bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 transition"
-                    >
-                        Continue Shopping 🛍️
-                    </button>
-
-                </div>
-            </main>
         );
     }
 
-    // ================= CHECKOUT =================
-    const handleCheckout = () => {
-        if (!user) {
-            alert("Please login before checkout 🔐");
-            navigate("/login");
+    // ---------------- GUEST TOKEN ----------------
+
+    function generateGuestToken() {
+        return crypto.randomUUID();
+    }
+
+    async function saveGuestOrder(orderId, token) {
+        const existing = JSON.parse(
+            localStorage.getItem("apnaMartGuestOrders") || "[]"
+        );
+
+        existing.push({
+            order_id: orderId,
+            token,
+        });
+
+        localStorage.setItem(
+            "apnaMartGuestOrders",
+            JSON.stringify(existing)
+        );
+    }
+
+    // ---------------- PLACE ORDER ----------------
+
+    async function placeOrder(e) {
+        e.preventDefault();
+
+        if (!customer.name.trim()) {
+            alert("Please enter your name.");
             return;
         }
 
-        setShowCheckout(true);
-    };
-
-    const loadProfile = async () => {
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!user) {
-            alert("Please login first");
-            navigate("/login");
-            return null;
-        }
-
-        console.log("AUTH USER ID:", user.id);
-
-        const { data, error } = await supabase
-            .from("profiles")
-            .select("full_name, mobile, email")
-            .eq("id", user.id)
-            .single();
-
-        console.log("PROFILE:", data);
-        console.log("PROFILE ERROR:", error);
-
-        if (error) {
-            alert("Profile load failed ❌");
-            return null;
-        }
-
-        setUser(user);
-        setProfile(data);
-
-        setCustomer((current) => ({
-            ...current,
-            name: data.full_name || "",
-            mobile: data.mobile || "",
-        }));
-
-        return {
-            user,
-            profile: data,
-        };
-    };
-
-    // ================= PLACE ORDER =================
-
-    // ================= PLACE ORDER =================
-    const placeOrder = async () => {
-        console.log("PLACE ORDER CLICKED");
-
-        if (!cart.length) {
-            alert("Your cart is empty!");
+        if (!/^[6-9]\d{9}$/.test(customer.mobile.trim())) {
+            alert("Please enter a valid 10 digit mobile number.");
             return;
         }
-
-        const result = await loadProfile();
-
-        if (!result) return;
-
-        const { user, profile } = result;
 
         if (!customer.address.trim()) {
-            alert("Please provide delivery address.");
+            alert("Please enter your delivery address.");
             return;
         }
 
-        // Step 1: Create order in orders table
-        const { data: orderData, error: orderError } = await supabase
-            .from("orders")
-            .insert({
-                user_id: user.id,
-                customer_name: profile.full_name,
-                mobile: profile.mobile,
-                address: customer.address.trim(),
-                location: customer.location || null,
-                total_amount: total,
-                status: "pending",
-            })
-            .select("id")
-            .single();
-
-        if (orderError) {
-            console.error("ORDER ERROR:", orderError);
-            alert("Order failed ❌ " + orderError.message);
+        if (!cart.length) {
+            alert("Your cart is empty.");
             return;
         }
 
-        // Step 2: Save every cart product in order_items
-        const orderItems = cart.map((item) => ({
-            order_id: orderData.id,
-            product_id: item.id,
-            product_name: item.name,
-            price: Number(item.price),
-            quantity: Number(item.quantity),
-        }));
+        setOrderLoading(true);
 
-        const { error: itemsError } = await supabase
-            .from("order_items")
-            .insert(orderItems);
+        try {
+            const { data: sessionData, error: sessionError } =
+                await supabase.auth.getSession();
 
-        if (itemsError) {
-            console.error("ORDER ITEMS ERROR:", itemsError);
+            if (sessionError) throw sessionError;
 
-            // Remove the incomplete order if saving its items failed
-            const { error: rollbackError } = await supabase
-                .from("orders")
-                .delete()
-                .eq("id", orderData.id)
-                .eq("user_id", user.id);
+            const currentUser = sessionData?.session?.user || null;
 
-            if (rollbackError) {
-                console.error("ORDER CLEANUP ERROR:", rollbackError);
+            const guestToken = currentUser
+                ? null
+                : generateGuestToken();
+
+            // Send discounted product prices to RPC
+            const items = cart.map((item) => ({
+                product_id: item.id,
+                product_name: item.name,
+                price: getFinalPrice(item),
+                quantity: Number(item.quantity),
+            }));
+
+            const { data: orderId, error } = await supabase.rpc(
+                "place_customer_order",
+                {
+                    p_customer_name: customer.name.trim(),
+                    p_mobile: customer.mobile.trim(),
+                    p_address: customer.address.trim(),
+                    p_location: customer.location || "",
+                    p_items: items,
+                    p_guest_access_token: guestToken,
+                }
+            );
+
+            if (error) throw error;
+
+            if (!orderId) {
+                throw new Error("Order ID was not returned.");
             }
 
-            alert(
-                "Products save nahi hue ❌ " +
-                itemsError.message +
-                "\nPlease try again."
+            localStorage.setItem(
+                "apnaMartGuestName",
+                customer.name.trim()
             );
-            return;
+
+            localStorage.setItem(
+                "apnaMartGuestMobile",
+                customer.mobile.trim()
+            );
+
+            localStorage.setItem(
+                "apnaMartAddress",
+                customer.address.trim()
+            );
+
+            if (!currentUser && guestToken) {
+                await saveGuestOrder(orderId, guestToken);
+            }
+
+            clearCart();
+
+            navigate(
+                currentUser
+                    ? `/order/${orderId}`
+                    : `/order/${orderId}?guest=1`
+            );
+
+        } catch (error) {
+            console.error("ORDER ERROR:", error);
+
+            alert(
+                error.message ||
+                "Order place nahi ho paya. Please try again."
+            );
+        } finally {
+            setOrderLoading(false);
         }
+    }
 
-        alert("Order placed successfully 🎉");
+    // ---------------- BILL COMPONENT ----------------
 
-        clearCart();
-        navigate("/order-success");
-    };
+    function BillDetails() {
+        return (
+            <div className="space-y-3">
 
-    return (
-        <main className="min-h-screen bg-gray-100">
+                <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">
+                        MRP Total
+                    </span>
 
-            {/* ================= PAGE ================= */}
-            <div className="max-w-7xl mx-auto px-3 sm:px-5 py-5 sm:py-8">
-
-                {/* Heading */}
-                <div className="mb-5">
-                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
-                        My Cart 🛒
-                    </h1>
-
-                    <p className="text-sm text-gray-500 mt-1">
-                        {totalItems} items in your cart
-                    </p>
+                    <span className="font-semibold text-slate-800">
+                        ₹{mrpTotal.toFixed(2)}
+                    </span>
                 </div>
 
+                {totalSavings > 0 && (
+                    <div className="flex justify-between text-sm">
+                        <span className="text-emerald-600">
+                            Product Discount
+                        </span>
 
-                <div className="grid lg:grid-cols-3 gap-5">
+                        <span className="font-bold text-emerald-600">
+                            - ₹{totalSavings.toFixed(2)}
+                        </span>
+                    </div>
+                )}
 
-                    {/* ================================================= */}
-                    {/* CART PRODUCTS */}
-                    {/* ================================================= */}
+                <div className="flex justify-between text-sm">
+                    <span className="font-semibold text-slate-700">
+                        Price after discount
+                    </span>
 
-                    <div className="lg:col-span-2 space-y-3">
+                    <span className="font-bold text-slate-900">
+                        ₹{offerTotal.toFixed(2)}
+                    </span>
+                </div>
 
-                        {cart.map((item) => (
+                <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">
+                        Delivery Charge
+                    </span>
 
-                            <div
-                                key={item.id}
-                                onClick={() => navigate(`/product/${item.id}`)}
-                                className="bg-white rounded-xl shadow-sm p-3 sm:p-5"
-                            >
+                    <span className={`font-semibold ${deliveryCharge === 0
+                        ? "text-emerald-600"
+                        : "text-slate-800"
+                        }`}>
+                        {deliveryCharge === 0
+                            ? "FREE"
+                            : `₹${deliveryCharge}`}
+                    </span>
+                </div>
 
-                                <div className="flex gap-3 sm:gap-5">
+                <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">
+                        Handling Charge
+                    </span>
 
-                                    {/* Image */}
-                                    <div className="w-24 h-24 sm:w-32 sm:h-32 shrink-0 flex items-center justify-center bg-gray-50 rounded-lg">
+                    <span className="font-semibold text-slate-800">
+                        ₹{handlingFee}
+                    </span>
+                </div>
 
-                                        <img
-                                            src={item.image_url}
-                                            alt={item.name}
-                                            className="w-full h-full object-contain rounded-lg"
-                                        />
+                <div className="border-t border-dashed border-slate-300 pt-3">
+                    <div className="flex items-center justify-between">
+                        <span className="font-black text-base text-slate-900">
+                            To Pay
+                        </span>
 
-                                    </div>
+                        <span className="text-xl font-black text-emerald-700">
+                            ₹{total.toFixed(2)}
+                        </span>
+                    </div>
+                </div>
 
+                {totalSavings > 0 && (
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-center">
+                        <p className="text-sm font-bold text-emerald-700">
+                            🎉 You saved ₹{totalSavings.toFixed(2)}
+                        </p>
+                    </div>
+                )}
 
-                                    {/* Details */}
-                                    <div className="flex-1 min-w-0">
+            </div>
+        );
+    }
 
-                                        <p className="text-xs text-gray-500 mb-1">
-                                            {item.category}
-                                        </p>
+    // ---------------- EMPTY CART ----------------
 
-                                        <h2 className="font-semibold text-base sm:text-lg text-gray-800 line-clamp-2">
-                                            {item.name}
-                                        </h2>
+    if (cart.length === 0) {
+        return (
+            <div className="min-h-screen bg-[#f3f7f5]">
 
-                                        <p className="text-green-600 font-bold mt-2">
-                                            ₹{item.price}
-                                        </p>
+                <div className="mx-auto flex min-h-[75vh] max-w-xl flex-col items-center justify-center px-5 text-center">
 
+                    <div className="relative mb-7">
+                        <div className="flex h-32 w-32 items-center justify-center rounded-[2rem] bg-emerald-100">
+                            <ShoppingBasket
+                                size={60}
+                                className="text-emerald-600"
+                                strokeWidth={1.5}
+                            />
+                        </div>
 
-                                        {/* Quantity */}
-                                        <div className="flex items-center gap-2 mt-3">
+                        <span className="absolute -right-2 -top-2 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-lg">
+                            <ShoppingCart
+                                size={20}
+                                className="text-emerald-600"
+                            />
+                        </span>
+                    </div>
 
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    decreaseQuantity(item.id)
-                                                }}
-                                                className="w-8 h-8 sm:w-9 sm:h-9 border rounded-md flex items-center justify-center text-lg font-bold hover:bg-gray-100"
-                                            >
-                                                −
-                                            </button>
+                    <h1 className="text-3xl font-black text-slate-900">
+                        Your Cart is Empty
+                    </h1>
 
-                                            <span className="w-8 text-center font-semibold">
-                                                {item.quantity}
-                                            </span>
+                    <p className="mt-3 text-sm leading-6 text-slate-500">
+                        Explore ApnaMart and find your daily essentials.
+                    </p>
 
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
+                    <button
+                        onClick={() => navigate("/")}
+                        className="mt-7 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-7 py-3.5 font-bold text-white shadow-lg transition hover:bg-emerald-700"
+                    >
+                        Start Shopping
+                        <ArrowRight size={18} />
+                    </button>
 
-                                                    if (item.quantity < item.stock) {
-                                                        increaseQuantity(item.id);
-                                                    }
-                                                }}
-                                                disabled={item.quantity >= item.stock}
-                                                className={`px-3 py-1 rounded ${item.quantity >= item.stock
-                                                        ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                                                        : "bg-green-600 text-white"
-                                                    }`}
-                                            >
-                                                +
-                                            </button>
+                </div>
 
-                                        </div>
+                <Footer />
+            </div>
+        );
+    }
 
-                                    </div>
+    // ---------------- MAIN UI ----------------
 
+    return (
+        <div className="min-h-screen bg-[#f3f7f5] text-slate-900">
 
-                                    {/* Item Total */}
-                                    <div className="hidden sm:block text-right">
+            <div className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8">
 
-                                        <p className="font-bold text-gray-800">
-                                            ₹
-                                            {Number(item.price) *
-                                                item.quantity}
-                                        </p>
+                {/* HEADER */}
 
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                removeFromCart(item.id)
-                                             } }
-                                            className="text-red-500 text-sm mt-5 hover:text-red-700"
-                                        >
-                                            Remove
-                                        </button>
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
 
-                                    </div>
+                    <div>
+                        <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-emerald-700">
+                            <ShoppingBag size={16} />
+                            APNA MART
+                        </div>
 
-                                </div>
+                        <h1 className="mt-1 text-2xl font-black sm:text-3xl">
+                            My Cart
+                        </h1>
 
+                        <p className="mt-1 text-xs text-slate-500">
+                            {totalItems} items in your cart
+                        </p>
+                    </div>
 
-                                {/* Mobile Bottom */}
-                                <div className="sm:hidden flex items-center justify-between border-t mt-3 pt-3">
+                    <button
+                        onClick={() => navigate("/")}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 shadow-sm transition hover:text-emerald-700 sm:px-4 sm:text-sm"
+                    >
+                        <ArrowLeft size={16} />
+                        Continue Shopping
+                    </button>
 
-                                    <span className="font-bold">
-                                        ₹
-                                        {Number(item.price) *
-                                            item.quantity}
-                                    </span>
+                </div>
 
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            removeFromCart(item.id)
-                                        }}
-                                        className="text-red-500 text-sm font-semibold"
-                                    >
-                                        🗑️ Remove
-                                    </button>
+                {/* DELIVERY PROGRESS */}
 
-                                </div>
+                <div className="mb-5 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950 to-emerald-700 p-4 text-white shadow-lg sm:p-5">
 
-                            </div>
+                    <div className="flex items-center justify-between gap-3">
 
-                        ))}
+                        <div>
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-200">
+                                Free Delivery
+                            </p>
+
+                            <p className="mt-1 text-sm font-bold sm:text-base">
+                                {offerTotal >= 100
+                                    ? "Congratulations! Free delivery unlocked."
+                                    : `Shop ₹${remainingForFreeDelivery.toFixed(2)} more for FREE delivery`}
+                            </p>
+                        </div>
+
+                        <Truck
+                            size={27}
+                            className="shrink-0 text-emerald-200"
+                        />
 
                     </div>
 
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/20">
+                        <div
+                            className="h-full rounded-full bg-emerald-300 transition-all duration-500"
+                            style={{
+                                width: `${Math.min(offerTotal, 100)}%`,
+                            }}
+                        />
+                    </div>
 
-                    {/* ================================================= */}
-                    {/* ORDER SUMMARY */}
-                    {/* ================================================= */}
+                    <div className="mt-1.5 flex justify-between text-[10px] text-emerald-100">
+                        <span>₹0</span>
+                        <span>₹100</span>
+                    </div>
 
-                    <div className="lg:col-span-1">
+                </div>
 
-                        <div className="bg-white rounded-xl shadow-sm p-5 lg:sticky lg:top-24">
+                {/* MAIN GRID */}
 
-                            <h2 className="text-lg font-bold text-gray-800 border-b pb-4">
-                                Price Details
-                            </h2>
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
 
+                    {/* CHECKOUT FORM */}
 
-                            <div className="space-y-4 py-4">
+                    {showCheckout && (
+                        <section className="col-span-full overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-lg">
 
-                                <div className="flex justify-between text-sm">
-                                    <span>
-                                        Price ({totalItems} items)
-                                    </span>
+                            <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-950 to-emerald-800 px-4 py-5 text-white sm:px-7">
 
-                                    <span>
-                                        ₹{total}
-                                    </span>
+                                <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
+                                        Almost There
+                                    </p>
+
+                                    <h2 className="mt-1 text-xl font-black sm:text-2xl">
+                                        Delivery Details
+                                    </h2>
+
+                                    <p className="mt-1 text-xs text-emerald-100">
+                                        Enter your delivery information.
+                                    </p>
                                 </div>
 
-
-                                <div className="flex justify-between text-sm">
-                                    <span>
-                                        Delivery
-                                    </span>
-
-                                    <span className="text-green-600 font-semibold">
-                                        FREE
-                                    </span>
-                                </div>
+                                <MapPin size={27} />
 
                             </div>
 
-
-                            <div className="border-t border-dashed pt-4 flex justify-between text-lg font-bold">
-
-                                <span>
-                                    Total Amount
-                                </span>
-
-                                <span className="text-green-600">
-                                    ₹{total}
-                                </span>
-
-                            </div>
-
-
-                            <button
-                                onClick={handleCheckout}
-                                className="w-full mt-5 bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-lg font-bold transition"
+                            <form
+                                onSubmit={placeOrder}
+                                className="grid gap-5 p-4 sm:p-7 lg:grid-cols-2"
                             >
-                                Proceed to Checkout
-                            </button>
 
+                                {/* CUSTOMER DETAILS */}
 
-                            {/* ================= CHECKOUT ================= */}
+                                <div className="space-y-4">
 
-                            {showCheckout && (
-
-                                <div className="mt-6 border-t pt-5">
-
-                                    <div className="flex items-center justify-between mb-4">
-
-                                        <h2 className="text-lg font-bold">
-                                            Delivery Details
-                                        </h2>
-
-                                        <button
-                                            onClick={() =>
-                                                setShowCheckout(false)
-                                            }
-                                            className="text-gray-400 hover:text-gray-700"
-                                        >
-                                            ✕
-                                        </button>
-
-                                    </div>
-
-
-                                    {/* Saved Name */}
-                                    <div className="mb-4">
-
-                                        <label className="block text-sm font-semibold text-gray-600 mb-1">
-                                            Name
+                                    <div>
+                                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                            Full Name
                                         </label>
 
-                                        <div className="w-full bg-gray-100 border rounded-lg px-4 py-3 text-gray-700">
-                                            {profile?.full_name ||
-                                                customer.name ||
-                                                "User"}
-                                        </div>
-
+                                        <input
+                                            type="text"
+                                            name="name"
+                                            value={customer.name}
+                                            onChange={handleChange}
+                                            placeholder="Enter your full name"
+                                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                                            required
+                                        />
                                     </div>
 
-
-                                    {/* Saved Mobile */}
-                                    <div className="mb-4">
-
-                                        <label className="block text-sm font-semibold text-gray-600 mb-1">
-                                            Mobile
+                                    <div>
+                                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                            Mobile Number
                                         </label>
 
                                         <input
                                             type="tel"
-                                            inputMode="numeric"
-                                            maxLength={10}
-                                            placeholder="Enter mobile number"
+                                            name="mobile"
                                             value={customer.mobile}
-                                            onChange={(e) => {
-                                                const value = e.target.value.replace(/\D/g, "");
-
-                                                setCustomer((current) => ({
-                                                    ...current,
-                                                    mobile: value.slice(0, 10),
-                                                }));
-                                            }}
-                                            className="w-full border rounded-lg px-4 py-3 text-gray-700 outline-none focus:ring-2 focus:ring-blue-500"
+                                            onChange={handleChange}
+                                            placeholder="10 digit mobile number"
+                                            maxLength={10}
+                                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                                            required
                                         />
-
                                     </div>
 
-
-                                    {/* Address */}
-                                    <div className="mb-3">
-
-                                        <label className="block text-sm font-semibold text-gray-600 mb-1">
-                                            Delivery Address
+                                    <div>
+                                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                            Full Delivery Address
                                         </label>
 
                                         <textarea
-                                            placeholder="Enter delivery address"
+                                            name="address"
                                             value={customer.address}
-                                            onChange={(e) => {
-                                                const address = e.target.value;
-
-                                                setCustomer({
-                                                    ...customer,
-                                                    address: address,
-                                                });
-
-                                                // Sirf user ka typed address LocalStorage me save
-                                                localStorage.setItem("apnaMartAddress", address);
-                                            }}
-                                            rows="3"
-                                            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                                            onChange={handleChange}
+                                            placeholder="House no, street, area, landmark..."
+                                            rows={3}
+                                            className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                                            required
                                         />
-
                                     </div>
 
-
-                                    {/* Live Location */}
                                     <button
                                         type="button"
-                                        onClick={getLiveLocation}
+                                        onClick={getLocation}
                                         disabled={locationLoading}
-                                        className="w-full border border-blue-600 text-blue-600 py-3 rounded-lg font-semibold hover:bg-blue-50 transition"
+                                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
                                     >
+                                        {locationLoading ? (
+                                            <Loader2
+                                                size={17}
+                                                className="animate-spin"
+                                            />
+                                        ) : (
+                                            <MapPin size={17} />
+                                        )}
+
                                         {locationLoading
                                             ? "Getting Location..."
-                                            : location
-                                                ? "📍 Location Added"
-                                                : "📍 Use My Live Location"}
+                                            : customer.location
+                                                ? "Location Added"
+                                                : "Use My Current Location"}
                                     </button>
 
-
-                                    {location && (
-                                        <p className="text-xs text-green-600 mt-2">
-                                            ✓ Delivery location added successfully
+                                    {customer.location && (
+                                        <p className="break-all text-xs text-emerald-700">
+                                            {customer.location}
                                         </p>
                                     )}
 
-
-                                    {/* Place Order */}
-                                    <button
-                                        onClick={placeOrder}
-                                        className="w-full mt-4 bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-bold transition"
-                                    >
-                                        Place Order 🚚
-                                    </button>
-
                                 </div>
 
-                            )}
+                                {/* CHECKOUT BILL */}
 
+                                <div className="flex flex-col justify-between rounded-2xl bg-[#f3f7f5] p-4 sm:p-5">
+
+                                    <div>
+                                        <div className="mb-4 flex items-center gap-2">
+                                            <Package
+                                                size={19}
+                                                className="text-emerald-700"
+                                            />
+
+                                            <h3 className="font-black">
+                                                Bill Summary
+                                            </h3>
+                                        </div>
+
+                                        <BillDetails />
+
+                                        <div className="mt-4 flex gap-2 rounded-xl bg-white p-3 text-xs text-slate-500">
+                                            <ShieldCheck
+                                                size={18}
+                                                className="shrink-0 text-emerald-600"
+                                            />
+
+                                            Secure ApnaMart ordering.
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-6 space-y-2">
+
+                                        <button
+                                            type="submit"
+                                            disabled={orderLoading}
+                                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-60"
+                                        >
+                                            {orderLoading ? (
+                                                <>
+                                                    <Loader2
+                                                        size={18}
+                                                        className="animate-spin"
+                                                    />
+                                                    Placing Order...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    Place Order
+                                                    <ArrowRight size={18} />
+                                                </>
+                                            )}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowCheckout(false)}
+                                            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-100"
+                                        >
+                                            Cancel & Back to Cart
+                                        </button>
+
+                                    </div>
+                                </div>
+
+                            </form>
+                        </section>
+                    )}
+
+                    {/* CART PRODUCTS */}
+
+                    <section className="space-y-3 lg:col-span-2">
+
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-base font-black text-slate-900">
+                                Your Products
+                            </h2>
+
+                            <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-bold text-emerald-800">
+                                {totalItems} Items
+                            </span>
                         </div>
 
-                    </div>
+                        {cart.map((item) => {
+                            const actualPrice = Number(item.price) || 0;
+                            const finalPrice = getFinalPrice(item);
+
+                            const hasDiscount = finalPrice < actualPrice;
+
+                            const discountAmount =
+                                actualPrice - finalPrice;
+
+                            const discountPercent = hasDiscount
+                                ? Math.round(
+                                    (discountAmount / actualPrice) * 100
+                                )
+                                : 0;
+
+                            const stock = Number(item.stock) || 0;
+
+                            const atStockLimit =
+                                stock > 0 && item.quantity >= stock;
+
+                            return (
+                                <article
+                                    key={item.id}
+                                    className="flex gap-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm transition hover:border-emerald-200 sm:gap-4 sm:p-3"
+                                >
+
+                                    {/* PRODUCT IMAGE */}
+
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            navigate(`/product/${item.id}`)
+                                        }
+                                        className="relative h-[78px] w-[78px] shrink-0 overflow-hidden rounded-lg bg-[#f3f7f5] sm:h-24 sm:w-24"
+                                    >
+                                        <img
+                                            src={item.image_url}
+                                            alt={item.name}
+                                            className="h-full w-full object-contain p-1.5"
+                                        />
+
+                                        {hasDiscount && (
+                                            <span className="absolute left-0 top-0 rounded-br-md bg-rose-600 px-1.5 py-1 text-[9px] font-black text-white">
+                                                {discountPercent}% OFF
+                                            </span>
+                                        )}
+                                    </button>
+
+                                    {/* PRODUCT DETAILS */}
+
+                                    <div className="flex min-w-0 flex-1 flex-col justify-between">
+
+                                        <div>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    navigate(`/product/${item.id}`)
+                                                }
+                                                className="line-clamp-2 text-left text-xs font-extrabold leading-5 text-slate-900 hover:text-emerald-700 sm:text-sm"
+                                            >
+                                                {item.name}
+                                            </button>
+
+                                            {item.weight && (
+                                                <p className="mt-0.5 text-[10px] text-slate-400">
+                                                    {item.weight}
+                                                </p>
+                                            )}
+
+                                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+
+                                                <span className="text-sm font-black text-emerald-700">
+                                                    ₹{finalPrice.toFixed(2)}
+                                                </span>
+
+                                                {hasDiscount && (
+                                                    <span className="text-[10px] text-slate-400 line-through">
+                                                        ₹{actualPrice.toFixed(2)}
+                                                    </span>
+                                                )}
+
+                                            </div>
+                                        </div>
+
+                                        {/* QUANTITY CONTROLS */}
+
+                                        <div className="mt-2 flex items-center justify-between gap-2">
+
+                                            <div className="flex h-8 items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        decreaseQuantity(item.id)
+                                                    }
+                                                    aria-label="Decrease quantity"
+                                                    className="flex h-full w-8 items-center justify-center text-slate-700 hover:bg-slate-200"
+                                                >
+                                                    <Minus size={14} />
+                                                </button>
+
+                                                <span className="min-w-7 text-center text-xs font-black">
+                                                    {item.quantity}
+                                                </span>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        increaseQuantity(item.id)
+                                                    }
+                                                    disabled={atStockLimit}
+                                                    aria-label="Increase quantity"
+                                                    className="flex h-full w-8 items-center justify-center bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-300"
+                                                >
+                                                    <Plus size={14} />
+                                                </button>
+
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    removeFromCart(item.id)
+                                                }
+                                                className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-bold text-rose-500 hover:bg-rose-50"
+                                            >
+                                                <Trash2 size={13} />
+                                                Remove
+                                            </button>
+
+                                        </div>
+
+                                        {hasDiscount && (
+                                            <p className="mt-1 text-[10px] font-semibold text-emerald-700">
+                                                You save ₹
+                                                {(discountAmount * item.quantity).toFixed(2)}
+                                            </p>
+                                        )}
+
+                                        {atStockLimit && (
+                                            <p className="mt-1 text-[10px] font-medium text-orange-600">
+                                                Maximum stock reached
+                                            </p>
+                                        )}
+
+                                    </div>
+                                </article>
+                            );
+                        })}
+
+                    </section>
+
+                    {/* MAIN BILL DETAILS */}
+
+                    <aside className="h-fit overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+                        <div className="bg-slate-950 px-4 py-4 text-white">
+                            <div className="flex items-center justify-between">
+
+                                <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
+                                        ApnaMart
+                                    </p>
+
+                                    <h2 className="mt-1 text-lg font-black">
+                                        Bill Details
+                                    </h2>
+                                </div>
+
+                                <ShoppingCart size={22} />
+
+                            </div>
+                        </div>
+
+                        <div className="space-y-4 p-4">
+
+                            <BillDetails />
+
+                           
+
+                            {offerTotal >= 100 ? (
+                                <div className="flex items-center gap-2 rounded-lg bg-emerald-50 p-2.5 text-[11px] font-bold text-emerald-700">
+                                    <CheckCircle2 size={15} />
+                                    Free delivery unlocked!
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-2 rounded-lg bg-amber-50 p-2.5 text-[11px] font-semibold text-amber-800">
+                                    <Truck size={15} />
+                                    Add ₹{remainingForFreeDelivery.toFixed(2)} for free delivery
+                                </div>
+                            )}
+
+                            {!showCheckout && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowCheckout(true);
+
+                                        window.scrollTo({
+                                            top: 0,
+                                            behavior: "smooth",
+                                        });
+                                    }}
+                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-lg transition hover:bg-emerald-700 active:scale-[0.98]"
+                                >
+                                    Proceed to Checkout
+                                    <ArrowRight size={17} />
+                                </button>
+                            )}
+
+                            {showCheckout && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCheckout(false)}
+                                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                                >
+                                    ← Back to Cart
+                                </button>
+                            )}
+
+                            <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] font-medium text-slate-400">
+                                <ShieldCheck size={14} />
+                                Safe & Secure Ordering
+                            </div>
+
+                        </div>
+                    </aside>
 
                 </div>
-                <Footer />
-
-
             </div>
 
-        </main>
+            <Footer />
+        </div>
     );
 }
 

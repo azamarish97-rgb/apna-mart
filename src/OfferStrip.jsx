@@ -4,7 +4,7 @@ function OfferStrip() {
     const offers = [
         {
             icon: Truck,
-            text: "Free Delivery on ₹199+",
+            text: "Free Delivery on ₹99+",
         },
         {
             icon: Percent,
@@ -17,7 +17,7 @@ function OfferStrip() {
     ];
 
     return (
-        <div className="bg-[var(--primary)] mt-8 sm:mt-10">
+        <div className="bg-[var(--primary)]  sm:mt-10">
 
             <div className="max-w-7xl mx-auto px-4 sm:px-5 py-3">
 

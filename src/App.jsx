@@ -13,7 +13,7 @@ import Cart from "./cart";
 import Login from "./login";
 import Signup from "./signup";
 import Navbar from "./navbar";
-import OrderSuccess from "./Ordersuccess.jsx";
+import ConfirmOrdr from "./ConfirmOrdr.jsx";
 import { CartProvider } from "./cartcontext";
 import MyOrders from "./myorders";
 import OrderDetails from "./OrderDetails";
@@ -51,7 +51,7 @@ function AppLayout() {
           <Route path="/cart" element={<Cart />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
-          <Route path="/order-success" element={<OrderSuccess />} />
+          <Route path="/order-success" element={<ConfirmOrdr />} />
           <Route path="/my-orders" element={<MyOrders />} />
           <Route path="/order/:id" element={<OrderDetails />} />
           <Route path="/admin-login" element={<AdminLogin />} />

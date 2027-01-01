@@ -1,7 +1,7 @@
 
 import { Link } from "react-router-dom";
 
-function OrderSuccess({ popup = false }) {
+function ConfirmOrdr({ popup = false }) {
     const content = (
         <div className="w-full max-w-md rounded-3xl border border-emerald-100 bg-white p-7 text-center shadow-xl sm:p-9">
 
@@ -69,4 +69,4 @@ function OrderSuccess({ popup = false }) {
     );
 }
 
-export default OrderSuccess;
+export default ConfirmOrdr;

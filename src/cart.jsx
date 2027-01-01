@@ -1,5 +1,4 @@
 
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -12,17 +11,53 @@ import {
     Truck,
     ShieldCheck,
     MapPin,
-    Package,
     ArrowRight,
     CheckCircle2,
     Loader2,
     ShoppingBasket,
+    TicketPercent,
+    X,
+    Tag,
 } from "lucide-react";
 
 import { useCart } from "./cartcontext";
 import { supabase } from "./supabase";
-import Footer from "./Footer";
+
 import OrderSuccess from "./ConfirmOrdr.jsx";
+
+// ---------------- CUSTOMER ID HELPERS ----------------
+
+// Guest customer ka permanent ID
+function getGuestCustomerId() {
+    let customerId = localStorage.getItem("apnaMartCustomerId");
+
+    if (!customerId) {
+        customerId = crypto.randomUUID();
+
+        localStorage.setItem(
+            "apnaMartCustomerId",
+            customerId
+        );
+    }
+
+    return customerId;
+}
+
+// Login user = Supabase UUID
+// Guest user = localStorage UUID
+async function getCouponCustomerId() {
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error) throw error;
+
+    const userId = data?.session?.user?.id;
+
+    if (userId) {
+        return userId;
+    }
+
+    return getGuestCustomerId();
+}
 
 function Cart() {
     const navigate = useNavigate();
@@ -35,17 +70,21 @@ function Cart() {
         decreaseQuantity,
     } = useCart();
 
-    const [showCheckout, setShowCheckout] = useState(false);
     const [orderLoading, setOrderLoading] = useState(false);
-    const [locationLoading, setLocationLoading] = useState(false);
     const [orderSuccess, setOrderSuccess] = useState(false);
 
     const [customer, setCustomer] = useState({
         name: "",
         mobile: "",
         address: "",
-        location: "",
     });
+
+    // COUPON STATES
+    const [couponCode, setCouponCode] = useState("");
+    const [appliedCoupon, setAppliedCoupon] = useState(null);
+    const [couponLoading, setCouponLoading] = useState(false);
+    const [couponMessage, setCouponMessage] = useState("");
+    const [couponError, setCouponError] = useState(false);
 
     // ---------------- PRICE CALCULATION ----------------
 
@@ -68,17 +107,13 @@ function Cart() {
 
     const mrpTotal = cart.reduce(
         (sum, item) =>
-            sum +
-            (Number(item.price) || 0) *
-            Number(item.quantity || 0),
+            sum + (Number(item.price) || 0) * Number(item.quantity || 0),
         0
     );
 
     const offerTotal = cart.reduce(
         (sum, item) =>
-            sum +
-            getFinalPrice(item) *
-            Number(item.quantity || 0),
+            sum + getFinalPrice(item) * Number(item.quantity || 0),
         0
     );
 
@@ -89,11 +124,18 @@ function Cart() {
 
     const handlingFee = cart.length > 0 ? 2 : 0;
 
-    const total = offerTotal + deliveryCharge + handlingFee;
+    const couponDiscount = appliedCoupon
+        ? Math.min(
+            Number(appliedCoupon.discount_amount) || 0,
+            offerTotal
+        )
+        : 0;
+
+    const total =
+        offerTotal - couponDiscount + deliveryCharge + handlingFee;
 
     const totalItems = cart.reduce(
-        (sum, item) =>
-            sum + Number(item.quantity || 0),
+        (sum, item) => sum + Number(item.quantity || 0),
         0
     );
 
@@ -159,40 +201,148 @@ function Cart() {
             ...prev,
             [name]: value,
         }));
+
+        if (name === "mobile" && appliedCoupon) {
+            setAppliedCoupon(null);
+            setCouponMessage(
+                "Mobile number changed. Please apply the coupon again."
+            );
+            setCouponError(true);
+        }
     }
 
-    // ---------------- GET LOCATION ----------------
+    // ---------------- APPLY COUPON ----------------
 
-    function getLocation() {
-        if (!navigator.geolocation) {
-            alert("Location is not supported by your browser.");
+    async function applyCoupon() {
+        if (couponLoading || orderLoading) return;
+
+        const code = couponCode.trim().toUpperCase();
+        const mobile = customer.mobile.trim();
+
+        if (!code) {
+            setCouponMessage("Please enter a coupon code.");
+            setCouponError(true);
             return;
         }
 
-        setLocationLoading(true);
+        if (!/^[6-9]\d{9}$/.test(mobile)) {
+            setCouponMessage(
+                "Please enter a valid 10 digit mobile number first."
+            );
+            setCouponError(true);
+            return;
+        }
 
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const coordinates =
-                    `${position.coords.latitude}, ${position.coords.longitude}`;
+        if (!cart.length) {
+            setCouponMessage("Your cart is empty.");
+            setCouponError(true);
+            return;
+        }
 
-                setCustomer((prev) => ({
-                    ...prev,
-                    location: coordinates,
-                }));
+        setCouponLoading(true);
+        setCouponMessage("");
+        setCouponError(false);
 
-                setLocationLoading(false);
-            },
-            (error) => {
-                console.error("LOCATION ERROR:", error);
-                alert("Location nahi mil payi. Permission allow karein.");
-                setLocationLoading(false);
-            },
-            {
-                enableHighAccuracy: true,
-                timeout: 15000,
+        try {
+            // Get permanent customer identity
+            const customerId = await getCouponCustomerId();
+
+            // Updated 3-argument RPC
+            const { data, error } = await supabase.rpc(
+                "validate_coupon",
+                {
+                    p_code: code,
+                    p_mobile: mobile,
+                    p_customer_id: customerId,
+                }
+            );
+
+            if (error) throw error;
+
+            const result = Array.isArray(data) ? data[0] : data;
+
+            if (!result?.is_valid) {
+                setAppliedCoupon(null);
+                setCouponMessage(
+                    result?.message || "Coupon could not be applied."
+                );
+                setCouponError(true);
+                return;
             }
-        );
+
+            const discount = Number(result.discount_amount);
+
+            if (!Number.isFinite(discount) || discount <= 0) {
+                setAppliedCoupon(null);
+                setCouponMessage("This coupon has an invalid discount.");
+                setCouponError(true);
+                return;
+            }
+
+            setAppliedCoupon({
+                code,
+                discount_amount: discount,
+                mobile,
+                customerId,
+            });
+
+            setCouponCode(code);
+
+            setCouponMessage(
+                `Coupon applied! You saved ₹${Math.min(
+                    discount,
+                    offerTotal
+                ).toFixed(2)}.`
+            );
+
+            setCouponError(false);
+
+        } catch (error) {
+            console.error("COUPON ERROR:", error);
+            setAppliedCoupon(null);
+            setCouponMessage(
+                error.message || "Unable to validate coupon. Please try again."
+            );
+            setCouponError(true);
+        } finally {
+            setCouponLoading(false);
+        }
+    }
+
+    function removeCoupon() {
+        setAppliedCoupon(null);
+        setCouponCode("");
+        setCouponMessage("Coupon removed.");
+        setCouponError(false);
+    }
+
+    // ---------------- OPTIONAL LOCATION ----------------
+
+    function getLocationForOrder() {
+        return new Promise((resolve) => {
+            if (!navigator.geolocation) {
+                resolve("");
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const coordinates =
+                        `${position.coords.latitude}, ${position.coords.longitude}`;
+
+                    resolve(coordinates);
+                },
+                (error) => {
+                    console.log("LOCATION NOT AVAILABLE:", error.message);
+                    resolve("");
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 8000,
+                    maximumAge: 60000,
+                }
+            );
+        });
     }
 
     // ---------------- GUEST TOKEN ----------------
@@ -219,8 +369,8 @@ function Cart() {
 
     // ---------------- PLACE ORDER ----------------
 
-    async function placeOrder(e) {
-        e.preventDefault();
+    async function placeOrder() {
+        if (orderLoading || orderSuccess) return;
 
         if (!customer.name.trim()) {
             alert("Please enter your name.");
@@ -237,11 +387,6 @@ function Cart() {
             return;
         }
 
-        if (!customer.location.trim()) {
-            alert("Please allow your location before placing the order.");
-            return;
-        }
-
         if (!cart.length) {
             alert("Your cart is empty.");
             return;
@@ -250,6 +395,8 @@ function Cart() {
         setOrderLoading(true);
 
         try {
+            const location = await getLocationForOrder();
+
             const {
                 data: sessionData,
                 error: sessionError,
@@ -258,6 +405,27 @@ function Cart() {
             if (sessionError) throw sessionError;
 
             const currentUser = sessionData?.session?.user || null;
+
+            // Customer ID must match the one used to apply coupon
+            const customerId = currentUser?.id || getGuestCustomerId();
+
+            if (
+                appliedCoupon &&
+                (
+                    appliedCoupon.mobile !== customer.mobile.trim() ||
+                    appliedCoupon.customerId !== customerId
+                )
+            ) {
+                setAppliedCoupon(null);
+                setCouponMessage(
+                    "Customer details changed. Please apply the coupon again."
+                );
+                setCouponError(true);
+
+                throw new Error(
+                    "Coupon identity changed. Please apply the coupon again."
+                );
+            }
 
             const guestToken = currentUser
                 ? null
@@ -270,15 +438,18 @@ function Cart() {
                 quantity: Number(item.quantity),
             }));
 
+            // Updated 8-argument RPC
             const { data: orderId, error } = await supabase.rpc(
                 "place_customer_order",
                 {
                     p_customer_name: customer.name.trim(),
                     p_mobile: customer.mobile.trim(),
                     p_address: customer.address.trim(),
-                    p_location: customer.location || "",
+                    p_location: location || "",
                     p_items: items,
                     p_guest_access_token: guestToken,
+                    p_coupon_code: appliedCoupon?.code || null,
+                    p_customer_id: customerId,
                 }
             );
 
@@ -288,6 +459,7 @@ function Cart() {
                 throw new Error("Order ID was not returned.");
             }
 
+            // SAVE CUSTOMER DETAILS
             localStorage.setItem(
                 "apnaMartGuestName",
                 customer.name.trim()
@@ -303,16 +475,15 @@ function Cart() {
                 customer.address.trim()
             );
 
+            // SAVE GUEST ORDER TOKEN
             if (!currentUser && guestToken) {
                 await saveGuestOrder(orderId, guestToken);
             }
 
             clearCart();
 
-            // SUCCESS POPUP
             setOrderSuccess(true);
 
-            // REDIRECT AFTER 2.5 SECONDS
             setTimeout(() => {
                 navigate(
                     currentUser
@@ -340,10 +511,7 @@ function Cart() {
             <div className="space-y-3">
 
                 <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">
-                        MRP Total
-                    </span>
-
+                    <span className="text-slate-500">MRP Total</span>
                     <span className="font-semibold text-slate-800">
                         ₹{mrpTotal.toFixed(2)}
                     </span>
@@ -354,7 +522,6 @@ function Cart() {
                         <span className="text-emerald-600">
                             Product Discount
                         </span>
-
                         <span className="font-bold text-emerald-600">
                             - ₹{totalSavings.toFixed(2)}
                         </span>
@@ -365,34 +532,35 @@ function Cart() {
                     <span className="font-semibold text-slate-700">
                         Price after discount
                     </span>
-
                     <span className="font-bold text-slate-900">
                         ₹{offerTotal.toFixed(2)}
                     </span>
                 </div>
 
-                <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">
-                        Delivery Charge
-                    </span>
+                {appliedCoupon && (
+                    <div className="flex justify-between gap-2 text-sm">
+                        <span className="flex items-center gap-1 font-semibold text-emerald-700">
+                            <Tag size={14} />
+                            Coupon ({appliedCoupon.code})
+                        </span>
+                        <span className="font-bold text-emerald-700">
+                            - ₹{couponDiscount.toFixed(2)}
+                        </span>
+                    </div>
+                )}
 
-                    <span
-                        className={`font-semibold ${deliveryCharge === 0
-                                ? "text-emerald-600"
-                                : "text-slate-800"
-                            }`}
-                    >
-                        {deliveryCharge === 0
-                            ? "FREE"
-                            : `₹${deliveryCharge}`}
+                <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Delivery Charge</span>
+                    <span className={`font-semibold ${deliveryCharge === 0
+                            ? "text-emerald-600"
+                            : "text-slate-800"
+                        }`}>
+                        {deliveryCharge === 0 ? "FREE" : `₹${deliveryCharge}`}
                     </span>
                 </div>
 
                 <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">
-                        Handling Charge
-                    </span>
-
+                    <span className="text-slate-500">Handling Charge</span>
                     <span className="font-semibold text-slate-800">
                         ₹{handlingFee}
                     </span>
@@ -403,7 +571,6 @@ function Cart() {
                         <span className="font-black text-base text-slate-900">
                             To Pay
                         </span>
-
                         <span className="text-xl font-black text-emerald-700">
                             ₹{total.toFixed(2)}
                         </span>
@@ -414,6 +581,16 @@ function Cart() {
                     <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-center">
                         <p className="text-sm font-bold text-emerald-700">
                             🎉 You saved ₹{totalSavings.toFixed(2)}
+                            {couponDiscount > 0 &&
+                                ` + ₹${couponDiscount.toFixed(2)} coupon discount`}
+                        </p>
+                    </div>
+                )}
+
+                {couponDiscount > 0 && totalSavings === 0 && (
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-center">
+                        <p className="text-sm font-bold text-emerald-700">
+                            🎉 Coupon se ₹{couponDiscount.toFixed(2)} ki saving!
                         </p>
                     </div>
                 )}
@@ -427,8 +604,6 @@ function Cart() {
     if (cart.length === 0) {
         return (
             <div className="min-h-screen bg-[#f3f7f5]">
-
-                {/* ONLY SUCCESS POPUP */}
 
                 {orderSuccess && (
                     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
@@ -483,11 +658,17 @@ function Cart() {
     return (
         <div className="min-h-screen bg-[#f3f7f5] text-slate-900">
 
-            <div className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8">
+            {orderSuccess && (
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
+                    <OrderSuccess popup />
+                </div>
+            )}
+
+            <div className="mx-auto max-w-7xl px-2 py-4 sm:px-6 sm:py-7">
 
                 {/* HEADER */}
 
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
 
                     <div>
                         <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-emerald-700">
@@ -516,10 +697,9 @@ function Cart() {
 
                 {/* DELIVERY PROGRESS */}
 
-                <div className="mb-5 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950 to-emerald-700 p-4 text-white shadow-lg sm:p-5">
+                <div className="mb-4 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-950 to-emerald-700 p-3.5 text-white shadow-lg sm:p-5">
 
                     <div className="flex items-center justify-between gap-3">
-
                         <div>
                             <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-200">
                                 Free Delivery
@@ -532,11 +712,7 @@ function Cart() {
                             </p>
                         </div>
 
-                        <Truck
-                            size={27}
-                            className="shrink-0 text-emerald-200"
-                        />
-
+                        <Truck size={25} className="shrink-0 text-emerald-200" />
                     </div>
 
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/20">
@@ -555,188 +731,82 @@ function Cart() {
 
                 </div>
 
+                {/* CUSTOMER DETAILS */}
+
+                <section className="mb-4 overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
+
+                    <div className="flex items-center gap-2 bg-gradient-to-r from-emerald-950 to-emerald-800 px-4 py-3 text-white">
+                        <MapPin size={19} />
+
+                        <div>
+                            <h2 className="text-sm font-black">
+                                Delivery Details
+                            </h2>
+                            <p className="text-[10px] text-emerald-100">
+                                Enter your details to place your order
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4">
+
+                        <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                                Full Name
+                            </label>
+
+                            <input
+                                type="text"
+                                name="name"
+                                value={customer.name}
+                                onChange={handleChange}
+                                placeholder="Enter your full name"
+                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                                Mobile Number
+                            </label>
+
+                            <input
+                                type="tel"
+                                name="mobile"
+                                value={customer.mobile}
+                                onChange={handleChange}
+                                placeholder="10 digit mobile number"
+                                maxLength={10}
+                                inputMode="numeric"
+                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                            />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                                Full Delivery Address
+                            </label>
+
+                            <textarea
+                                name="address"
+                                value={customer.address}
+                                onChange={handleChange}
+                                placeholder="House no, street, area, landmark..."
+                                rows={2}
+                                className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                            />
+                        </div>
+
+                    </div>
+                </section>
+
                 {/* MAIN GRID */}
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-
-                    {/* CHECKOUT FORM */}
-
-                    {showCheckout && (
-                        <section className="col-span-full overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-lg">
-
-                            <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-950 to-emerald-800 px-4 py-5 text-white sm:px-7">
-
-                                <div>
-                                    <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
-                                        Almost There
-                                    </p>
-
-                                    <h2 className="mt-1 text-xl font-black sm:text-2xl">
-                                        Delivery Details
-                                    </h2>
-
-                                    <p className="mt-1 text-xs text-emerald-100">
-                                        Enter your delivery information.
-                                    </p>
-                                </div>
-
-                                <MapPin size={27} />
-
-                            </div>
-
-                            <form
-                                onSubmit={placeOrder}
-                                className="grid gap-5 p-4 sm:p-7 lg:grid-cols-2"
-                            >
-
-                                <div className="space-y-4">
-
-                                    <div>
-                                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                                            Full Name
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            name="name"
-                                            value={customer.name}
-                                            onChange={handleChange}
-                                            placeholder="Enter your full name"
-                                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
-                                            required
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                                            Mobile Number
-                                        </label>
-
-                                        <input
-                                            type="tel"
-                                            name="mobile"
-                                            value={customer.mobile}
-                                            onChange={handleChange}
-                                            placeholder="10 digit mobile number"
-                                            maxLength={10}
-                                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
-                                            required
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                                            Full Delivery Address
-                                        </label>
-
-                                        <textarea
-                                            name="address"
-                                            value={customer.address}
-                                            onChange={handleChange}
-                                            placeholder="House no, street, area, landmark..."
-                                            rows={3}
-                                            className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"
-                                            required
-                                        />
-                                    </div>
-
-                                    {customer.location && (
-                                        <p className="break-all text-xs text-emerald-700">
-                                            {customer.location}
-                                        </p>
-                                    )}
-
-                                </div>
-
-                                <div className="flex flex-col justify-between rounded-2xl bg-[#f3f7f5] p-4 sm:p-5">
-
-                                    <div>
-                                        <div className="mb-4 flex items-center gap-2">
-                                            <Package
-                                                size={19}
-                                                className="text-emerald-700"
-                                            />
-
-                                            <h3 className="font-black">
-                                                Bill Summary
-                                            </h3>
-                                        </div>
-
-                                        <BillDetails />
-
-                                        <div className="mt-4 flex gap-2 rounded-xl bg-white p-3 text-xs text-slate-500">
-                                            <ShieldCheck
-                                                size={18}
-                                                className="shrink-0 text-emerald-600"
-                                            />
-
-                                            Secure ApnaMart ordering.
-                                        </div>
-                                    </div>
-
-                                    <div className="mt-6 space-y-2">
-
-                                        <button
-                                            type="button"
-                                            onClick={getLocation}
-                                            disabled={locationLoading}
-                                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
-                                        >
-                                            {locationLoading ? (
-                                                <Loader2
-                                                    size={17}
-                                                    className="animate-spin"
-                                                />
-                                            ) : (
-                                                <MapPin size={17} />
-                                            )}
-
-                                            {locationLoading
-                                                ? "Getting Location..."
-                                                : customer.location
-                                                    ? "Location Added"
-                                                    : "Use My Current Location"}
-                                        </button>
-
-                                        <button
-                                            type="submit"
-                                            disabled={orderLoading || orderSuccess}
-                                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-60"
-                                        >
-                                            {orderLoading ? (
-                                                <>
-                                                    <Loader2
-                                                        size={18}
-                                                        className="animate-spin"
-                                                    />
-                                                    Placing Order...
-                                                </>
-                                            ) : (
-                                                <>
-                                                    Place Order
-                                                    <ArrowRight size={18} />
-                                                </>
-                                            )}
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowCheckout(false)}
-                                            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-100"
-                                        >
-                                            Cancel & Back to Cart
-                                        </button>
-
-                                    </div>
-                                </div>
-
-                            </form>
-                        </section>
-                    )}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
 
                     {/* CART PRODUCTS */}
 
-                    <section className="space-y-3 lg:col-span-2">
+                    <section className="space-y-2.5 lg:col-span-2">
 
                         <div className="flex items-center justify-between">
                             <h2 className="text-base font-black text-slate-900">
@@ -751,11 +821,8 @@ function Cart() {
                         {cart.map((item) => {
                             const actualPrice = Number(item.price) || 0;
                             const finalPrice = getFinalPrice(item);
-
                             const hasDiscount = finalPrice < actualPrice;
-
-                            const discountAmount =
-                                actualPrice - finalPrice;
+                            const discountAmount = actualPrice - finalPrice;
 
                             const discountPercent = hasDiscount
                                 ? Math.round(
@@ -771,7 +838,7 @@ function Cart() {
                             return (
                                 <article
                                     key={item.id}
-                                    className="flex gap-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm transition hover:border-emerald-200 sm:gap-4 sm:p-3"
+                                    className="flex gap-2.5 rounded-xl border border-slate-200 bg-white p-2 shadow-sm transition hover:border-emerald-200 sm:gap-3 sm:p-2.5"
                                 >
 
                                     <button
@@ -779,16 +846,16 @@ function Cart() {
                                         onClick={() =>
                                             navigate(`/product/${item.id}`)
                                         }
-                                        className="relative h-[78px] w-[78px] shrink-0 overflow-hidden rounded-lg bg-[#f3f7f5] sm:h-24 sm:w-24"
+                                        className="relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-lg bg-[#f3f7f5] sm:h-[82px] sm:w-[82px]"
                                     >
                                         <img
                                             src={item.image_url}
                                             alt={item.name}
-                                            className="h-full w-full object-contain p-1.5"
+                                            className="h-full w-full object-contain p-1"
                                         />
 
                                         {hasDiscount && (
-                                            <span className="absolute left-0 top-0 rounded-br-md bg-rose-600 px-1.5 py-1 text-[9px] font-black text-white">
+                                            <span className="absolute left-0 top-0 rounded-br-md bg-rose-600 px-1 py-0.5 text-[8px] font-black text-white">
                                                 {discountPercent}% OFF
                                             </span>
                                         )}
@@ -802,7 +869,7 @@ function Cart() {
                                                 onClick={() =>
                                                     navigate(`/product/${item.id}`)
                                                 }
-                                                className="line-clamp-2 text-left text-xs font-extrabold leading-5 text-slate-900 hover:text-emerald-700 sm:text-sm"
+                                                className="line-clamp-2 text-left text-xs font-extrabold leading-4 text-slate-900 hover:text-emerald-700 sm:text-sm"
                                             >
                                                 {item.name}
                                             </button>
@@ -814,7 +881,6 @@ function Cart() {
                                             )}
 
                                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-
                                                 <span className="text-sm font-black text-emerald-700">
                                                     ₹{finalPrice.toFixed(2)}
                                                 </span>
@@ -824,13 +890,12 @@ function Cart() {
                                                         ₹{actualPrice.toFixed(2)}
                                                     </span>
                                                 )}
-
                                             </div>
                                         </div>
 
-                                        <div className="mt-2 flex items-center justify-between gap-2">
+                                        <div className="mt-1.5 flex items-center justify-between gap-2">
 
-                                            <div className="flex h-8 items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                                            <div className="flex h-7 items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
 
                                                 <button
                                                     type="button"
@@ -838,12 +903,12 @@ function Cart() {
                                                         decreaseQuantity(item.id)
                                                     }
                                                     aria-label="Decrease quantity"
-                                                    className="flex h-full w-8 items-center justify-center text-slate-700 hover:bg-slate-200"
+                                                    className="flex h-full w-7 items-center justify-center text-slate-700 hover:bg-slate-200"
                                                 >
-                                                    <Minus size={14} />
+                                                    <Minus size={12} />
                                                 </button>
 
-                                                <span className="min-w-7 text-center text-xs font-black">
+                                                <span className="min-w-6 text-center text-xs font-black">
                                                     {item.quantity}
                                                 </span>
 
@@ -854,9 +919,9 @@ function Cart() {
                                                     }
                                                     disabled={atStockLimit}
                                                     aria-label="Increase quantity"
-                                                    className="flex h-full w-8 items-center justify-center bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-300"
+                                                    className="flex h-full w-7 items-center justify-center bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-300"
                                                 >
-                                                    <Plus size={14} />
+                                                    <Plus size={12} />
                                                 </button>
 
                                             </div>
@@ -866,23 +931,23 @@ function Cart() {
                                                 onClick={() =>
                                                     removeFromCart(item.id)
                                                 }
-                                                className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-bold text-rose-500 hover:bg-rose-50"
+                                                className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-bold text-rose-500 hover:bg-rose-50"
                                             >
-                                                <Trash2 size={13} />
+                                                <Trash2 size={12} />
                                                 Remove
                                             </button>
 
                                         </div>
 
                                         {hasDiscount && (
-                                            <p className="mt-1 text-[10px] font-semibold text-emerald-700">
+                                            <p className="mt-1 text-[9px] font-semibold text-emerald-700">
                                                 You save ₹
                                                 {(discountAmount * item.quantity).toFixed(2)}
                                             </p>
                                         )}
 
                                         {atStockLimit && (
-                                            <p className="mt-1 text-[10px] font-medium text-orange-600">
+                                            <p className="mt-1 text-[9px] font-medium text-orange-600">
                                                 Maximum stock reached
                                             </p>
                                         )}
@@ -894,29 +959,126 @@ function Cart() {
 
                     </section>
 
-                    {/* MAIN BILL DETAILS */}
+                    {/* BILL DETAILS */}
 
                     <aside className="h-fit overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
-                        <div className="bg-slate-950 px-4 py-4 text-white">
+                        <div className="bg-slate-950 px-4 py-3 text-white">
                             <div className="flex items-center justify-between">
-
                                 <div>
                                     <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
                                         ApnaMart
                                     </p>
 
-                                    <h2 className="mt-1 text-lg font-black">
+                                    <h2 className="mt-0.5 text-lg font-black">
                                         Bill Details
                                     </h2>
                                 </div>
 
                                 <ShoppingCart size={22} />
-
                             </div>
                         </div>
 
-                        <div className="space-y-4 p-4">
+                        <div className="space-y-4 p-3.5 sm:p-4">
+
+                            {/* COUPON BOX */}
+
+                            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+
+                                <div className="mb-2 flex items-center gap-2">
+                                    <TicketPercent
+                                        size={18}
+                                        className="text-emerald-700"
+                                    />
+
+                                    <h3 className="text-sm font-black text-slate-800">
+                                        Apply Coupon
+                                    </h3>
+                                </div>
+
+                                {appliedCoupon ? (
+                                    <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white p-2.5">
+
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            <CheckCircle2
+                                                size={18}
+                                                className="shrink-0 text-emerald-600"
+                                            />
+
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-black text-emerald-700">
+                                                    {appliedCoupon.code}
+                                                </p>
+
+                                                <p className="text-[10px] text-slate-500">
+                                                    ₹{couponDiscount.toFixed(2)} discount applied
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={removeCoupon}
+                                            className="flex shrink-0 items-center gap-1 rounded-lg bg-rose-50 px-2 py-1.5 text-[10px] font-bold text-rose-600 hover:bg-rose-100"
+                                        >
+                                            <X size={13} />
+                                            Remove
+                                        </button>
+
+                                    </div>
+                                ) : (
+                                    <div className="flex gap-2">
+
+                                        <input
+                                            type="text"
+                                            value={couponCode}
+                                            onChange={(e) => {
+                                                setCouponCode(
+                                                    e.target.value.toUpperCase()
+                                                );
+                                                setCouponMessage("");
+                                                setCouponError(false);
+                                            }}
+                                            placeholder="Enter coupon code"
+                                            maxLength={30}
+                                            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                                        />
+
+                                        <button
+                                            type="button"
+                                            onClick={applyCoupon}
+                                            disabled={couponLoading || orderLoading}
+                                            className="flex min-w-[76px] items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                                        >
+                                            {couponLoading ? (
+                                                <Loader2
+                                                    size={16}
+                                                    className="animate-spin"
+                                                />
+                                            ) : (
+                                                "APPLY"
+                                            )}
+                                        </button>
+
+                                    </div>
+                                )}
+
+                                {couponMessage && (
+                                    <p className={`mt-2 text-[11px] font-semibold ${couponError
+                                            ? "text-rose-600"
+                                            : "text-emerald-700"
+                                        }`}>
+                                        {couponMessage}
+                                    </p>
+                                )}
+
+                                {!appliedCoupon && !couponMessage && (
+                                    <p className="mt-2 text-[10px] text-slate-500">
+                                        Enter your coupon code to get extra savings.
+                                    </p>
+                                )}
+
+                            </div>
 
                             <BillDetails />
 
@@ -932,33 +1094,34 @@ function Cart() {
                                 </div>
                             )}
 
-                            {!showCheckout && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowCheckout(true);
+                            {/* PLACE ORDER */}
 
-                                        window.scrollTo({
-                                            top: 0,
-                                            behavior: "smooth",
-                                        });
-                                    }}
-                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-lg transition hover:bg-emerald-700 active:scale-[0.98]"
-                                >
-                                    Proceed to Checkout
-                                    <ArrowRight size={17} />
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                onClick={placeOrder}
+                                disabled={orderLoading || orderSuccess}
+                                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-lg transition hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {orderLoading ? (
+                                    <>
+                                        <Loader2
+                                            size={18}
+                                            className="animate-spin"
+                                        />
+                                        Confirming Order...
+                                    </>
+                                ) : (
+                                    <>
+                                        Place Order
+                                        <ArrowRight size={17} />
+                                    </>
+                                )}
+                            </button>
 
-                            {showCheckout && (
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCheckout(false)}
-                                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                                >
-                                    ← Back to Cart
-                                </button>
-                            )}
+                            <p className="text-center text-[10px] leading-4 text-slate-400">
+                                Location permission is optional.
+                                Your order can be placed without GPS location.
+                            </p>
 
                             <div className="flex items-center justify-center gap-1.5 pt-1 text-[10px] font-medium text-slate-400">
                                 <ShieldCheck size={14} />
@@ -971,7 +1134,7 @@ function Cart() {
                 </div>
             </div>
 
-            <Footer />
+           
         </div>
     );
 }

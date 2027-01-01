@@ -201,8 +201,11 @@ function Products() {
                 {/* HEADING */}
 
                 {/* HEADING */}
+               
+
+                {/* HEADING */}
                 <div className="mb-5 px-1 flex items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0 flex-1">
                         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#183B2A]">
                             {selectedCategory
                                 ? `${selectedCategory} 🛒`
@@ -215,19 +218,21 @@ function Products() {
                     </div>
 
                     {/* CART BUTTON */}
+
                     <Link
                         to="/cart"
-                        className="relative shrink-0 flex items-center justify-center w-12 h-12 rounded-xl bg-[#16834A] text-white shadow-md hover:bg-[#126B3C] transition"
+                        className="fixed top-5 right-8 sm:top-24 sm:right-6 z-[9999] w-12 h-12 flex items-center justify-center rounded-xl bg-[#16834A] text-white shadow-xl hover:bg-[#126B3C] transition"
                         aria-label={`Shopping cart, ${cartCount} items`}
                     >
                         <ShoppingCart size={23} />
 
                         {cartCount > 0 && (
-                            <span className="absolute -top-2 -right-2 bg-yellow-300 text-gray-900 min-w-5 h-5 px-1 rounded-full text-[10px] flex items-center justify-center font-extrabold border-2 border-white">
+                            <span className="absolute -top-1.5 -right-1.5 z-10 bg-yellow-300 text-gray-900 min-w-[21px] h-[21px] px-1 rounded-full text-[10px] flex items-center justify-center font-extrabold border-2 border-white leading-none">
                                 {cartCount}
                             </span>
                         )}
                     </Link>
+
                 </div>
 
 

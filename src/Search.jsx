@@ -249,7 +249,7 @@ function Search() {
 
                 {!loading && search && filteredProducts.length === 0 && (
                     <section className="mt-5 bg-white border border-gray-100 rounded-3xl px-5 py-10 sm:py-14 text-center shadow-sm">
-                        <img src="/aaa.png" alt="No products found"
+                        <img src="https://th.bing.com/th/id/OIP.xD--Cxh0oSicdoQjFLckEQHaDt?w=308&h=174&c=7&r=0&o=7&pid=1.7&rm=3" alt="No products found"
                             className="w-full max-w-[220px] sm:max-w-[270px] h-auto object-contain mx-auto" />
                         <h2 className="mt-4 text-xl font-bold text-gray-800">No products found</h2>
                         <p className="mt-2 text-sm text-gray-500">Try another product name or keyword.</p>

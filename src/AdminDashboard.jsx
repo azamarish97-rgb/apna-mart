@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Papa from "papaparse";
@@ -73,6 +74,16 @@ function AdminDashboard() {
     const [welcomeSaving, setWelcomeSaving] = useState(false);
     const [welcomeMessage, setWelcomeMessage] = useState("");
 
+    // COUPONS
+    const [coupons, setCoupons] = useState([]);
+    const [couponLoading, setCouponLoading] = useState(false);
+    const [couponSaving, setCouponSaving] = useState(false);
+    const [deletingCouponId, setDeletingCouponId] = useState(null);
+    const [couponForm, setCouponForm] = useState({
+        code: "",
+        discount_amount: "",
+    });
+
     // ADMIN CHECK
     useEffect(() => {
         checkAdmin();
@@ -107,6 +118,7 @@ function AdminDashboard() {
                 fetchBanners(),
                 fetchNavbarMedia(),
                 fetchWelcomeScreen(),
+                fetchCoupons(),
             ]);
         } catch (error) {
             console.error("ADMIN CHECK ERROR:", error);
@@ -1151,6 +1163,114 @@ function AdminDashboard() {
     };
 
     // =====================================================
+    // COUPON MANAGEMENT
+    // =====================================================
+
+    const fetchCoupons = async () => {
+        try {
+            setCouponLoading(true);
+
+            const { data, error } = await supabase
+                .from("coupons")
+                .select("*")
+                .order("created_at", { ascending: false });
+
+            if (error) throw error;
+
+            setCoupons(data || []);
+        } catch (error) {
+            console.error("COUPON FETCH ERROR:", error);
+            alert(`Coupons load nahi hue ❌\n${error.message}`);
+        } finally {
+            setCouponLoading(false);
+        }
+    };
+
+    const handleCouponSubmit = async (event) => {
+        event.preventDefault();
+
+        const code = couponForm.code.trim().toUpperCase();
+        const discount = Number(couponForm.discount_amount);
+
+        if (!/^[A-Z0-9]{4,20}$/.test(code)) {
+            alert("Coupon code 4-20 characters ka hona chahiye. Sirf letters aur numbers use karo.");
+            return;
+        }
+
+        if (!Number.isFinite(discount) || discount <= 0) {
+            alert("Valid discount amount enter karo.");
+            return;
+        }
+
+        try {
+            setCouponSaving(true);
+
+            const { error } = await supabase
+                .from("coupons")
+                .insert([
+                    {
+                        code,
+                        discount_amount: discount,
+                    },
+                ]);
+
+            if (error) throw error;
+
+            alert(`Coupon ${code} successfully create ho gaya! 🎉`);
+
+            setCouponForm({
+                code: "",
+                discount_amount: "",
+            });
+
+            await fetchCoupons();
+        } catch (error) {
+            console.error("COUPON CREATE ERROR:", error);
+
+            if (error.code === "23505") {
+                alert("Ye coupon code already exist karta hai.");
+            } else {
+                alert(`Coupon create nahi hua ❌\n${error.message}`);
+            }
+        } finally {
+            setCouponSaving(false);
+        }
+    };
+
+    const handleDeleteCoupon = async (coupon) => {
+        if (
+            !window.confirm(
+                `Coupon ${coupon.code} permanently delete karna hai?`
+            )
+        ) {
+            return;
+        }
+
+        try {
+            setDeletingCouponId(coupon.id);
+
+            const { error } = await supabase
+                .from("coupons")
+                .delete()
+                .eq("id", coupon.id);
+
+            if (error) throw error;
+
+            alert(`${coupon.code} coupon deleted successfully 🗑️`);
+
+            await fetchCoupons();
+        } catch (error) {
+            console.error("COUPON DELETE ERROR:", error);
+
+            alert(
+                `Coupon delete nahi hua ❌\n${error.message}`
+            );
+        } finally {
+            setDeletingCouponId(null);
+        }
+    };
+
+    // =====================================================
     // STATS
     // =====================================================
 
@@ -1173,7 +1293,7 @@ function AdminDashboard() {
                     <div>
                         <h1 className="text-xl font-black">Apna Mart Admin</h1>
                         <p className="text-xs text-gray-500">
-                            Products, banners and store management
+                            Products, banners, coupons and store management
                         </p>
                     </div>
 
@@ -1196,6 +1316,7 @@ function AdminDashboard() {
             </header>
 
             <main className="mx-auto max-w-[1800px] space-y-4 px-3 py-4 sm:px-4">
+
                 {/* STATS */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     {[
@@ -1478,6 +1599,167 @@ function AdminDashboard() {
                                 Navbar par apply karne ke liye Navbar.jsx mein saved setting load karna bhi zaroori hai.
                             </p>
                         </div>
+                    </div>
+                </section>
+
+                {/* COUPON MANAGEMENT */}
+                <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white">
+                    <div className="border-b bg-gradient-to-r from-emerald-950 to-emerald-700 px-4 py-4 text-white">
+                        <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <h2 className="text-sm font-black">
+                                    🎟️ Coupon Management
+                                </h2>
+                                <p className="mt-1 text-[11px] text-emerald-100">
+                                    Create and manage customer discount coupons.
+                                </p>
+                            </div>
+                            <span className="rounded-lg bg-white/15 px-3 py-2 text-xs font-black">
+                                {coupons.length} Coupons
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* CREATE COUPON */}
+                    <form
+                        onSubmit={handleCouponSubmit}
+                        className="grid gap-3 border-b p-4 sm:grid-cols-3"
+                    >
+                        <Field label="Coupon Code">
+                            <input
+                                type="text"
+                                value={couponForm.code}
+                                onChange={(event) =>
+                                    setCouponForm((previous) => ({
+                                        ...previous,
+                                        code: event.target.value.toUpperCase(),
+                                    }))
+                                }
+                                placeholder="A234U9"
+                                maxLength={20}
+                                required
+                                className="admin-input font-bold uppercase tracking-wider"
+                            />
+                        </Field>
+
+                        <Field label="Fixed Discount Amount (₹)">
+                            <input
+                                type="number"
+                                min="1"
+                                step="0.01"
+                                value={couponForm.discount_amount}
+                                onChange={(event) =>
+                                    setCouponForm((previous) => ({
+                                        ...previous,
+                                        discount_amount: event.target.value,
+                                    }))
+                                }
+                                placeholder="30"
+                                required
+                                className="admin-input"
+                            />
+                        </Field>
+
+                        <div className="flex items-end">
+                            <button
+                                type="submit"
+                                disabled={couponSaving}
+                                className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                                {couponSaving ? "Creating..." : "＋ Create Coupon"}
+                            </button>
+                        </div>
+
+                        <p className="text-[10px] text-gray-500 sm:col-span-3">
+                            Example: A234U9 + ₹30 discount. Har mobile number par ek coupon ek hi baar use ho sakta hai.
+                        </p>
+                    </form>
+
+                    {/* COUPON LIST */}
+                    <div className="p-4">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 className="text-xs font-black text-gray-800">
+                                    Existing Coupons
+                                </h3>
+                                <p className="mt-1 text-[10px] text-gray-500">
+                                    Delete karne par coupon future orders mein valid nahi rahega.
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={fetchCoupons}
+                                disabled={couponLoading}
+                                className="rounded-lg bg-gray-100 px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-200 disabled:opacity-50"
+                            >
+                                {couponLoading ? "Loading..." : "↻ Refresh"}
+                            </button>
+                        </div>
+
+                        {couponLoading ? (
+                            <p className="py-8 text-center text-xs text-gray-500">
+                                Loading coupons...
+                            </p>
+                        ) : coupons.length === 0 ? (
+                            <div className="rounded-xl border border-dashed p-8 text-center">
+                                <div className="text-3xl">🎟️</div>
+                                <p className="mt-2 text-sm font-bold text-gray-700">
+                                    No coupons created yet
+                                </p>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    Create your first coupon above.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                {coupons.map((coupon) => (
+                                    <article
+                                        key={coupon.id}
+                                        className="overflow-hidden rounded-xl border border-emerald-100 bg-emerald-50/50"
+                                    >
+                                        <div className="flex items-center justify-between gap-2 p-3">
+                                            <div className="min-w-0">
+                                                <p className="text-[9px] font-bold uppercase tracking-widest text-emerald-700">
+                                                    Coupon Code
+                                                </p>
+                                                <p className="mt-1 break-all text-lg font-black tracking-wider text-emerald-950">
+                                                    {coupon.code}
+                                                </p>
+                                            </div>
+
+                                            <div className="shrink-0 rounded-xl bg-emerald-600 px-3 py-2 text-center text-white">
+                                                <p className="text-[9px] font-bold">
+                                                    DISCOUNT
+                                                </p>
+                                                <p className="text-lg font-black">
+                                                    ₹{Number(coupon.discount_amount).toFixed(0)}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between border-t border-emerald-100 bg-white px-3 py-2">
+                                            <span className="text-[10px] text-gray-500">
+                                                {coupon.created_at
+                                                    ? new Date(coupon.created_at).toLocaleDateString("en-IN")
+                                                    : "Coupon"}
+                                            </span>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteCoupon(coupon)}
+                                                disabled={deletingCouponId === coupon.id}
+                                                className="rounded-lg bg-red-50 px-3 py-2 text-[10px] font-black text-red-600 hover:bg-red-100 disabled:opacity-50"
+                                            >
+                                                {deletingCouponId === coupon.id
+                                                    ? "Deleting..."
+                                                    : "🗑 Delete"}
+                                            </button>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </section>
 

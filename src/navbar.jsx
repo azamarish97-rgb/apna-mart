@@ -1,6 +1,10 @@
 
+// Navbar.jsx
+
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useInstall } from "./InstallContext";
+
 import {
     Search,
     ShoppingCart,
@@ -17,6 +21,7 @@ import {
     Palette,
     Check,
     Users,
+    Download,
 } from "lucide-react";
 
 import { supabase } from "./supabase";
@@ -27,11 +32,26 @@ function Navbar() {
     const navigate = useNavigate();
     const { cart } = useCart();
 
+    // GLOBAL INSTALL CONTEXT
+    const {
+        installPrompt,
+        setInstallPrompt,
+        isInstalled,
+        setIsInstalled,
+    } = useInstall();
+
     const [user, setUser] = useState(null);
     const [profile, setProfile] = useState(null);
     const [menuOpen, setMenuOpen] = useState(false);
     const [themeOpen, setThemeOpen] = useState(false);
     const [isScrolled, setIsScrolled] = useState(false);
+
+    // LIVE USERS
+    const [liveUsers, setLiveUsers] = useState({
+        total: 0,
+        logged_in: 0,
+        guests: 0,
+    });
 
     const [navbarMedia, setNavbarMedia] = useState({
         media_type: "none",
@@ -80,6 +100,31 @@ function Navbar() {
         setThemeOpen(false);
     };
 
+    /* PWA INSTALL */
+
+    const handleInstallApp = async () => {
+        if (!installPrompt) {
+            alert(
+                "Install prompt abhi available nahi hai. Chrome ke 3 dots (⋮) > Install app se Apna Mart install karein."
+            );
+            return;
+        }
+
+        try {
+            await installPrompt.prompt();
+
+            const choice = await installPrompt.userChoice;
+
+            if (choice.outcome === "accepted") {
+                setIsInstalled(true);
+            }
+
+            setInstallPrompt(null);
+        } catch (error) {
+            console.error("PWA INSTALL ERROR:", error);
+        }
+    };
+
     /* SCROLL */
 
     useEffect(() => {
@@ -126,10 +171,8 @@ function Navbar() {
 
             if (active && data?.setting_value) {
                 setNavbarMedia({
-                    media_type:
-                        data.setting_value.media_type || "none",
-                    media_url:
-                        data.setting_value.media_url || "",
+                    media_type: data.setting_value.media_type || "none",
+                    media_url: data.setting_value.media_url || "",
                 });
             }
         };
@@ -192,6 +235,8 @@ function Navbar() {
                 setUser(currentUser);
 
                 if (currentUser) {
+                    setProfile(null);
+
                     setTimeout(() => {
                         loadProfile(currentUser);
                     }, 0);
@@ -206,6 +251,49 @@ function Navbar() {
             subscription.unsubscribe();
         };
     }, []);
+
+    /* ADMIN LIVE USERS */
+
+    useEffect(() => {
+        if (profile?.role !== "admin") {
+            setLiveUsers({
+                total: 0,
+                logged_in: 0,
+                guests: 0,
+            });
+            return;
+        }
+
+        let active = true;
+
+        const loadLiveUsers = async () => {
+            const { data, error } = await supabase.rpc(
+                "get_live_app_users"
+            );
+
+            if (error) {
+                console.error("LIVE USERS ERROR:", error);
+                return;
+            }
+
+            if (active && data?.[0]) {
+                setLiveUsers({
+                    total: Number(data[0].total) || 0,
+                    logged_in: Number(data[0].logged_in) || 0,
+                    guests: Number(data[0].guests) || 0,
+                });
+            }
+        };
+
+        loadLiveUsers();
+
+        const interval = setInterval(loadLiveUsers, 10000);
+
+        return () => {
+            active = false;
+            clearInterval(interval);
+        };
+    }, [profile?.role]);
 
     /* LOGOUT */
 
@@ -302,6 +390,28 @@ function Navbar() {
         </Link>
     );
 
+    /* INSTALL BUTTON */
+
+    const installButton = (mobile = false) => {
+        if (isInstalled) return null;
+
+        return (
+            <button
+                type="button"
+                onClick={handleInstallApp}
+                aria-label="Install Apna Mart App"
+                className={
+                    mobile
+                        ? "flex items-center gap-1.5 px-2.5 h-10 rounded-xl bg-yellow-300 text-purple-950 font-extrabold text-xs shadow-md active:scale-95 transition whitespace-nowrap"
+                        : "flex items-center gap-2 px-3 py-2 rounded-xl bg-yellow-300 text-purple-950 font-extrabold hover:bg-yellow-200 active:scale-95 transition whitespace-nowrap shadow-md"
+                }
+            >
+                <Download size={mobile ? 16 : 17} />
+                <span>Install</span>
+            </button>
+        );
+    };
+
     /* THEME MENU */
 
     const themeMenu = (mobile = false) => (
@@ -316,16 +426,10 @@ function Navbar() {
                 }
                 title="Change Theme"
             >
-                <span
-                    className={
-                        mobile ? "flex items-center gap-4" : ""
-                    }
-                >
+                <span className={mobile ? "flex items-center gap-4" : ""}>
                     <Palette
                         size={mobile ? 20 : 21}
-                        className={
-                            mobile ? "text-[var(--primary)]" : ""
-                        }
+                        className={mobile ? "text-[var(--primary)]" : ""}
                     />
 
                     {mobile && "Theme"}
@@ -357,9 +461,7 @@ function Navbar() {
                         >
                             <span
                                 className="w-6 h-6 rounded-full border-2 border-white shadow shrink-0"
-                                style={{
-                                    backgroundColor: theme.color,
-                                }}
+                                style={{ backgroundColor: theme.color }}
                             />
 
                             <span className="flex-1 text-left text-sm font-medium">
@@ -367,10 +469,7 @@ function Navbar() {
                             </span>
 
                             {currentTheme === theme.id && (
-                                <Check
-                                    size={18}
-                                    className="text-green-600"
-                                />
+                                <Check size={18} className="text-green-600" />
                             )}
                         </button>
                     ))}
@@ -379,13 +478,50 @@ function Navbar() {
         </div>
     );
 
+    /* LIVE USERS CARD */
+
+    const liveUsersCard = (mobile = false) => (
+        <div
+            className={
+                mobile
+                    ? "mx-4 mb-3 p-3 rounded-2xl bg-green-50 border border-green-200 text-gray-800"
+                    : "bg-white/15 border border-white/20 rounded-xl px-3 py-2 min-w-[125px] text-center shadow-sm"
+            }
+        >
+            <div className="flex items-center justify-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+
+                <span
+                    className={`text-[11px] font-extrabold tracking-wide ${mobile ? "text-green-800" : "text-green-200"
+                        }`}
+                >
+                    LIVE USERS
+                </span>
+            </div>
+
+            <p
+                className={`text-2xl font-black leading-tight ${mobile ? "text-green-700" : "text-white"
+                    }`}
+            >
+                {liveUsers.total}
+            </p>
+
+            <div
+                className={`flex items-center justify-center gap-2 text-[10px] whitespace-nowrap ${mobile ? "text-gray-600" : "text-white/90"
+                    }`}
+            >
+                <span>Login: {liveUsers.logged_in}</span>
+                <span>|</span>
+                <span>Guest: {liveUsers.guests}</span>
+            </div>
+        </div>
+    );
+
     return (
         <nav
             className={`fixed top-0 left-0 right-0 z-50 w-full text-white transition-shadow duration-300 ${isScrolled ? "shadow-xl" : "shadow-lg"
                 }`}
-            style={{
-                isolation: "isolate",
-            }}
+            style={{ isolation: "isolate" }}
         >
             {/* HEADER BACKGROUND */}
 
@@ -394,8 +530,6 @@ function Navbar() {
                     }`}
                 style={mediaStyle}
             >
-                {/* CRACKERS */}
-
                 <Crackers />
 
                 {/* VIDEO BACKGROUND */}
@@ -458,8 +592,6 @@ function Navbar() {
                                         Mart
                                     </span>
                                 </div>
-
-                                {/* NEW TAGLINE: HIDE WHEN NAVBAR IS SMALL */}
 
                                 <div
                                     className={`overflow-hidden transition-all duration-300 ease-in-out ${isScrolled
@@ -568,13 +700,23 @@ function Navbar() {
                                 </>
                             )}
 
+                            {/* ADMIN LIVE USERS */}
+
+                            {profile?.role === "admin" && liveUsersCard()}
+
+                            {/* INSTALL APP */}
+
+                            {installButton()}
+
                             {themeMenu()}
                             {cartButton()}
                         </div>
 
                         {/* MOBILE ACTIONS */}
 
-                        <div className="md:hidden ml-auto flex items-center gap-1">
+                        <div className="md:hidden ml-auto flex items-center gap-1.5">
+                            {installButton(true)}
+
                             {cartButton(true)}
 
                             <button
@@ -724,6 +866,10 @@ function Navbar() {
                             </div>
                         )}
 
+                        {/* MOBILE ADMIN LIVE USERS */}
+
+                        {profile?.role === "admin" && liveUsersCard(true)}
+
                         {/* DRAWER LINKS */}
 
                         <div className="p-3 space-y-1">
@@ -779,7 +925,7 @@ function Navbar() {
                                 )}
                             </Link>
 
-                            {/* MOBILE THEME */}
+                            {/* MOBILE THEME / SETTINGS */}
 
                             <div className="pt-3 mt-2 border-t border-gray-100">
                                 {themeMenu(true)}

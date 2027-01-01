@@ -590,7 +590,7 @@ function OrderCard({ order, statusClass, onOpenProduct, onCancel, onDelete, acti
 
                 {canCancel && (
                     <button type="button" onClick={() => onCancel(order)} disabled={actionLoading} className="mt-1 w-full rounded-lg bg-red-100 hover:bg-red-200 py-1.5 font-bold text-red-600 disabled:opacity-50">
-                        ❌ Cancel Order
+                        ❌ Cancel Order 🙅
                     </button>
                 )}
 

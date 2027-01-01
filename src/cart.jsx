@@ -648,7 +648,7 @@ function Cart() {
 
                 </div>
 
-                <Footer />
+           
             </div>
         );
     }

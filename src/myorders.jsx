@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "./supabase";
@@ -92,17 +91,20 @@ function MyOrders() {
                         ...new Set(
                             allItems
                                 .map((item) => item.product_id)
-                                .filter((id) => id !== null && id !== undefined)
+                                .filter(
+                                    (id) => id !== null && id !== undefined
+                                )
                         ),
                     ];
 
                     let products = [];
 
                     if (productIds.length > 0) {
-                        const { data: productData, error: productError } = await supabase
-                            .from("products")
-                            .select("id, image_url")
-                            .in("id", productIds);
+                        const { data: productData, error: productError } =
+                            await supabase
+                                .from("products")
+                                .select("id, image_url")
+                                .in("id", productIds);
 
                         if (productError) throw productError;
 
@@ -110,12 +112,16 @@ function MyOrders() {
                     }
 
                     const imageMap = new Map(
-                        products.map((product) => [String(product.id), product.image_url])
+                        products.map((product) => [
+                            String(product.id),
+                            product.image_url,
+                        ])
                     );
 
                     allItems = allItems.map((item) => ({
                         ...item,
-                        image_url: imageMap.get(String(item.product_id)) || null,
+                        image_url:
+                            imageMap.get(String(item.product_id)) || null,
                     }));
                 }
 
@@ -123,7 +129,8 @@ function MyOrders() {
                     orderData.map((order) => ({
                         ...order,
                         items: allItems.filter(
-                            (item) => String(item.order_id) === String(order.id)
+                            (item) =>
+                                String(item.order_id) === String(order.id)
                         ),
                         isGuest: false,
                     }))
@@ -146,9 +153,12 @@ function MyOrders() {
             );
 
             if (validOrders.length > 0) {
-                const { data, error } = await supabase.rpc("get_my_guest_orders", {
-                    p_guest_tokens: validOrders,
-                });
+                const { data, error } = await supabase.rpc(
+                    "get_my_guest_orders",
+                    {
+                        p_guest_tokens: validOrders,
+                    }
+                );
 
                 if (error) throw error;
 
@@ -166,7 +176,10 @@ function MyOrders() {
             }
         } catch (error) {
             console.error("ORDERS ERROR:", error);
-            alert("Orders load nahi ho paaye: " + (error.message || "Please try again."));
+            alert(
+                "Orders load nahi ho paaye: " +
+                (error.message || "Please try again.")
+            );
         } finally {
             setLoading(false);
         }
@@ -208,14 +221,16 @@ function MyOrders() {
         setActionLoading(true);
 
         try {
-            // GUEST ORDER: token ke saath database function call hoga
+            // GUEST ORDER
             if (selectedOrder.isGuest) {
                 const savedOrders = JSON.parse(
                     localStorage.getItem("apnaMartGuestOrders") || "[]"
                 );
 
                 const saved = savedOrders.find(
-                    (item) => String(item?.order_id) === String(selectedOrder.id)
+                    (item) =>
+                        String(item?.order_id) ===
+                        String(selectedOrder.id)
                 );
 
                 if (!saved?.token) {
@@ -223,14 +238,12 @@ function MyOrders() {
                     return;
                 }
 
-                const { data: cancelled, error: guestError } = await supabase.rpc(
-                    "cancel_guest_order",
-                    {
+                const { data: cancelled, error: guestError } =
+                    await supabase.rpc("cancel_guest_order", {
                         p_order_id: selectedOrder.id,
                         p_token: saved.token,
                         p_reason: cancelReason,
-                    }
-                );
+                    });
 
                 if (guestError) throw guestError;
 
@@ -242,7 +255,11 @@ function MyOrders() {
                 setGuestOrders((currentOrders) =>
                     currentOrders.map((order) =>
                         String(order.id) === String(selectedOrder.id)
-                            ? { ...order, status: "cancelled", cancellation_reason: cancelReason }
+                            ? {
+                                ...order,
+                                status: "cancelled",
+                                cancellation_reason: cancelReason,
+                            }
                             : order
                     )
                 );
@@ -272,7 +289,10 @@ function MyOrders() {
 
             const { error } = await supabase
                 .from("orders")
-                .update({ status: "cancelled", cancellation_reason: cancelReason })
+                .update({
+                    status: "cancelled",
+                    cancellation_reason: cancelReason,
+                })
                 .eq("id", selectedOrder.id)
                 .eq("user_id", user.id)
                 .in("status", ["pending", "confirmed", "shipped"])
@@ -288,7 +308,11 @@ function MyOrders() {
             setOrders((currentOrders) =>
                 currentOrders.map((order) =>
                     String(order.id) === String(selectedOrder.id)
-                        ? { ...order, status: "cancelled", cancellation_reason: cancelReason }
+                        ? {
+                            ...order,
+                            status: "cancelled",
+                            cancellation_reason: cancelReason,
+                        }
                         : order
                 )
             );
@@ -306,60 +330,14 @@ function MyOrders() {
         }
     };
 
-    // DELETE ORDER
-    const deleteOrder = async (orderId) => {
-        if (!window.confirm("Are you sure you want to delete this order?")) return;
-
-        setActionLoading(true);
-
-        try {
-            const {
-                data: { session },
-                error: sessionError,
-            } = await supabase.auth.getSession();
-
-            if (sessionError) throw sessionError;
-
-            const user = session?.user;
-
-            if (!user) {
-                alert("Please login first.");
-                navigate("/login");
-                return;
-            }
-
-            const { error } = await supabase
-                .from("orders")
-                .delete()
-                .eq("id", orderId)
-                .eq("user_id", user.id)
-                .in("status", ["delivered", "cancelled"]);
-
-            if (error) {
-                console.error("DELETE ORDER ERROR:", error);
-                alert("Order delete nahi hua: " + error.message);
-                return;
-            }
-
-            setOrders((currentOrders) =>
-                currentOrders.filter((order) => String(order.id) !== String(orderId))
-            );
-
-            alert("Order deleted successfully!");
-        } catch (error) {
-            console.error("DELETE ERROR:", error);
-            alert("Something went wrong: " + error.message);
-        } finally {
-            setActionLoading(false);
-        }
-    };
-
     if (loading) {
         return (
             <main className="min-h-screen bg-gray-50 flex items-center justify-center">
                 <div className="text-center">
                     <div className="w-10 h-10 border-4 border-green-200 border-t-green-600 rounded-full animate-spin mx-auto" />
-                    <p className="mt-4 font-semibold text-gray-600">Loading orders...</p>
+                    <p className="mt-4 font-semibold text-gray-600">
+                        Loading orders...
+                    </p>
                 </div>
             </main>
         );
@@ -374,18 +352,38 @@ function MyOrders() {
     return (
         <main className="min-h-screen bg-gray-50 px-3 sm:px-5 py-6">
             <div className="max-w-[1500px] mx-auto">
+
                 {/* HEADER */}
                 <div className="mb-6">
-                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">My Orders 📦</h1>
-                    <p className="text-gray-500 mt-1 text-sm">Manage your orders here.</p>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
+                        My Orders 📦
+                    </h1>
+                    <p className="text-gray-500 mt-1 text-sm">
+                        Manage your orders here.
+                    </p>
                 </div>
 
                 {/* TABS */}
                 <div className="grid grid-cols-2 gap-3 mb-6">
-                    <button onClick={() => setActiveTab("login")} className={tabClass("login", "bg-green-600", "hover:bg-green-50")}>
+                    <button
+                        onClick={() => setActiveTab("login")}
+                        className={tabClass(
+                            "login",
+                            "bg-green-600",
+                            "hover:bg-green-50"
+                        )}
+                    >
                         👤 Login Orders ({orders.length})
                     </button>
-                    <button onClick={() => setActiveTab("guest")} className={tabClass("guest", "bg-orange-500", "hover:bg-orange-50")}>
+
+                    <button
+                        onClick={() => setActiveTab("guest")}
+                        className={tabClass(
+                            "guest",
+                            "bg-orange-500",
+                            "hover:bg-orange-50"
+                        )}
+                    >
                         🛒 Guest Orders ({guestOrders.length})
                     </button>
                 </div>
@@ -393,8 +391,11 @@ function MyOrders() {
                 {/* TAB TITLE */}
                 <div className="mb-4">
                     <h2 className="text-lg sm:text-xl font-bold text-gray-800">
-                        {activeTab === "login" ? "👤 Your Login Orders" : "🛒 Your Guest Orders"}
+                        {activeTab === "login"
+                            ? "👤 Your Login Orders"
+                            : "🛒 Your Guest Orders"}
                     </h2>
+
                     <p className="text-xs sm:text-sm text-gray-500 mt-1">
                         {activeTab === "login"
                             ? "Orders placed using your account."
@@ -405,15 +406,23 @@ function MyOrders() {
                 {visibleOrders.length === 0 ? (
                     <div className="bg-white rounded-2xl shadow-sm p-8 text-center">
                         <div className="text-6xl mb-4">📦</div>
+
                         <h2 className="text-2xl font-bold">
-                            {activeTab === "guest" ? "No Guest Orders Yet" : "No Login Orders Yet"}
+                            {activeTab === "guest"
+                                ? "No Guest Orders Yet"
+                                : "No Login Orders Yet"}
                         </h2>
+
                         <p className="text-gray-500 mt-2">
                             {activeTab === "guest"
                                 ? "Guest checkout se order karne par yahan dikhega."
                                 : "You haven't placed any login orders yet."}
                         </p>
-                        <Link to="/products" className="inline-block mt-6 bg-green-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-green-700">
+
+                        <Link
+                            to="/products"
+                            className="inline-block mt-6 bg-green-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-green-700"
+                        >
                             Start Shopping 🛒
                         </Link>
                     </div>
@@ -426,7 +435,6 @@ function MyOrders() {
                                 statusClass={getStatusStyle(order.status)}
                                 onOpenProduct={openProduct}
                                 onCancel={openCancelModal}
-                                onDelete={deleteOrder}
                                 actionLoading={actionLoading}
                             />
                         ))}
@@ -442,40 +450,69 @@ function MyOrders() {
             {showCancelModal && selectedOrder && (
                 <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center px-4">
                     <div className="bg-white w-full max-w-md rounded-2xl shadow-xl p-5 sm:p-6">
+
                         <div className="flex items-center justify-between mb-5">
-                            <h2 className="text-xl font-bold text-gray-900">Cancel Order</h2>
-                            <button onClick={closeCancelModal} disabled={actionLoading} className="text-gray-400 hover:text-gray-700 text-2xl">
+                            <h2 className="text-xl font-bold text-gray-900">
+                                Cancel Order
+                            </h2>
+
+                            <button
+                                onClick={closeCancelModal}
+                                disabled={actionLoading}
+                                className="text-gray-400 hover:text-gray-700 text-2xl"
+                            >
                                 ×
                             </button>
                         </div>
 
-                        <p className="text-sm text-gray-500 mb-4">Please select a reason for cancellation.</p>
+                        <p className="text-sm text-gray-500 mb-4">
+                            Please select a reason for cancellation.
+                        </p>
 
                         <div className="space-y-2">
                             {CANCEL_REASONS.map((reason) => (
                                 <label
                                     key={reason}
-                                    className={`flex items-center gap-3 border rounded-xl px-4 py-3 cursor-pointer transition ${cancelReason === reason ? "border-red-500 bg-red-50" : "border-gray-200 hover:bg-gray-50"}`}
+                                    className={`flex items-center gap-3 border rounded-xl px-4 py-3 cursor-pointer transition ${cancelReason === reason
+                                            ? "border-red-500 bg-red-50"
+                                            : "border-gray-200 hover:bg-gray-50"
+                                        }`}
                                 >
                                     <input
                                         type="radio"
                                         name="cancelReason"
                                         value={reason}
                                         checked={cancelReason === reason}
-                                        onChange={(e) => setCancelReason(e.target.value)}
+                                        onChange={(e) =>
+                                            setCancelReason(e.target.value)
+                                        }
                                         className="w-4 h-4 accent-red-600"
                                     />
-                                    <span className="font-medium text-gray-700">{reason}</span>
+
+                                    <span className="font-medium text-gray-700">
+                                        {reason}
+                                    </span>
                                 </label>
                             ))}
                         </div>
 
                         <div className="flex gap-3 mt-6">
-                            <button onClick={closeCancelModal} disabled={actionLoading} className="flex-1 border border-gray-300 py-3 rounded-xl font-semibold hover:bg-gray-50">
+                            <button
+                                onClick={closeCancelModal}
+                                disabled={actionLoading}
+                                className="flex-1 border border-gray-300 py-3 rounded-xl font-semibold hover:bg-gray-50"
+                            >
                                 Keep Order
                             </button>
-                            <button onClick={cancelOrder} disabled={!cancelReason || actionLoading} className="flex-1 bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
-                                {actionLoading ? "Cancelling..." : "Confirm Cancel"}
+
+                            <button
+                                onClick={cancelOrder}
+                                disabled={!cancelReason || actionLoading}
+                                className="flex-1 bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-semibold disabled:opacity-50"
+                            >
+                                {actionLoading
+                                    ? "Cancelling..."
+                                    : "Confirm Cancel"}
                             </button>
                         </div>
                     </div>
@@ -485,9 +522,16 @@ function MyOrders() {
     );
 }
 
-const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+const money = (value) =>
+    `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
-function OrderCard({ order, statusClass, onOpenProduct, onCancel, onDelete, actionLoading }) {
+function OrderCard({
+    order,
+    statusClass,
+    onOpenProduct,
+    onCancel,
+    actionLoading,
+}) {
     const navigate = useNavigate();
 
     const openDetails = () => {
@@ -512,17 +556,24 @@ function OrderCard({ order, statusClass, onOpenProduct, onCancel, onDelete, acti
         navigate(`/order/${order.id}?guest=1`);
     };
 
-    const canCancel = ["pending", "confirmed", "shipped"].includes(order.status);
-    const canDelete = !order.isGuest && ["delivered", "cancelled"].includes(order.status);
+    const canCancel = [
+        "pending",
+        "confirmed",
+        "shipped",
+    ].includes(order.status);
 
     return (
         <div className="flex flex-col min-w-0 rounded-xl border border-blue-100 bg-gradient-to-br from-white via-blue-50 to-indigo-50 shadow-sm hover:shadow-md transition p-2 sm:p-3 text-[10px] sm:text-xs text-gray-600">
+
             {/* ID + STATUS */}
             <div className="flex items-center justify-between gap-1">
                 <h2 className="text-xs sm:text-base font-extrabold text-gray-800 truncate">
                     #{order.id}
                 </h2>
-                <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9px] sm:text-xs font-bold capitalize ${statusClass}`}>
+
+                <span
+                    className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9px] sm:text-xs font-bold capitalize ${statusClass}`}
+                >
                     {order.status}
                 </span>
             </div>
@@ -532,71 +583,113 @@ function OrderCard({ order, statusClass, onOpenProduct, onCancel, onDelete, acti
                     dateStyle: "short",
                     timeStyle: "short",
                 })}
-                {order.isGuest && <span className="ml-1 font-bold text-orange-600">• Guest</span>}
+
+                {order.isGuest && (
+                    <span className="ml-1 font-bold text-orange-600">
+                        • Guest
+                    </span>
+                )}
             </p>
 
             {/* CUSTOMER */}
             <div className="mt-1 border-t border-blue-100 pt-1 leading-snug">
-                <p className="font-bold text-gray-800 truncate">{order.customer_name || "N/A"}</p>
-                <p className="truncate">📞 {order.mobile || "N/A"}</p>
-                <p className="truncate" title={order.address}>📍 {order.address || "N/A"}</p>
+                <p className="font-bold text-gray-800 truncate">
+                    {order.customer_name || "N/A"}
+                </p>
+
+                <p className="truncate">
+                    📞 {order.mobile || "N/A"}
+                </p>
+
+                <p className="truncate" title={order.address}>
+                    📍 {order.address || "N/A"}
+                </p>
             </div>
 
-            {/* PRODUCTS: zyada hon to andar scroll */}
+            {/* PRODUCTS */}
             {order.items?.length > 0 ? (
                 <div className="mt-1.5 max-h-[5.5rem] overflow-y-auto space-y-1 rounded-lg border border-blue-100 bg-white p-1">
                     {order.items.map((item, index) => (
                         <button
                             key={`${item.product_id || "item"}-${index}`}
                             type="button"
-                            onClick={() => onOpenProduct(item.product_id)}
+                            onClick={() =>
+                                onOpenProduct(item.product_id)
+                            }
                             disabled={!item.product_id}
                             className="flex w-full items-center gap-1.5 text-left disabled:cursor-not-allowed"
                         >
                             {item.image_url ? (
-                                <img src={item.image_url} alt="" loading="lazy" className="w-9 h-9 shrink-0 rounded-md border object-contain" />
+                                <img
+                                    src={item.image_url}
+                                    alt=""
+                                    loading="lazy"
+                                    className="w-9 h-9 shrink-0 rounded-md border object-contain"
+                                />
                             ) : (
-                                <span className="w-9 h-9 shrink-0 flex items-center justify-center rounded-md border">🛒</span>
+                                <span className="w-9 h-9 shrink-0 flex items-center justify-center rounded-md border">
+                                    🛒
+                                </span>
                             )}
+
                             <span className="min-w-0">
-                                <span className="block truncate font-bold text-gray-800">{item.product_name}</span>
+                                <span className="block truncate font-bold text-gray-800">
+                                    {item.product_name}
+                                </span>
+
                                 <span className="block truncate">
-                                    {money(item.price)} × {item.quantity} = {money(Number(item.price) * Number(item.quantity))}
+                                    {money(item.price)} × {item.quantity} ={" "}
+                                    {money(
+                                        Number(item.price) *
+                                        Number(item.quantity)
+                                    )}
                                 </span>
                             </span>
                         </button>
                     ))}
                 </div>
             ) : (
-                <p className="mt-1.5">Product details unavailable.</p>
-            )}
-
-            {order.status === "cancelled" && order.cancellation_reason && (
-                <p className="mt-1 truncate text-red-600" title={order.cancellation_reason}>
-                    Reason: {order.cancellation_reason}
+                <p className="mt-1.5">
+                    Product details unavailable.
                 </p>
             )}
+
+            {order.status === "cancelled" &&
+                order.cancellation_reason && (
+                    <p
+                        className="mt-1 truncate text-red-600"
+                        title={order.cancellation_reason}
+                    >
+                        Reason: {order.cancellation_reason}
+                    </p>
+                )}
 
             {/* TOTAL + BUTTONS */}
             <div className="mt-auto pt-1.5">
                 <div className="flex items-center justify-between">
                     <span>Total</span>
-                    <span className="text-sm sm:text-base font-extrabold text-green-700">{money(order.total_amount)}</span>
+
+                    <span className="text-sm sm:text-base font-extrabold text-green-700">
+                        {money(order.total_amount)}
+                    </span>
                 </div>
 
-                <button type="button" onClick={openDetails} className="mt-1 w-full rounded-lg bg-green-600 hover:bg-green-700 py-1.5 font-bold text-white">
+                <button
+                    type="button"
+                    onClick={openDetails}
+                    className="mt-1 w-full rounded-lg bg-green-600 hover:bg-green-700 py-1.5 font-bold text-white"
+                >
                     View Details →
                 </button>
 
                 {canCancel && (
-                    <button type="button" onClick={() => onCancel(order)} disabled={actionLoading} className="mt-1 w-full rounded-lg bg-red-100 hover:bg-red-200 py-1.5 font-bold text-red-600 disabled:opacity-50">
+                    <button
+                        type="button"
+                        onClick={() => onCancel(order)}
+                        disabled={actionLoading}
+                        className="mt-1 w-full rounded-lg bg-red-100 hover:bg-red-200 py-1.5 font-bold text-red-600 disabled:opacity-50"
+                    >
                         ❌ Cancel Order 🙅
-                    </button>
-                )}
-
-                {canDelete && (
-                    <button type="button" onClick={() => onDelete(order.id)} disabled={actionLoading} className="mt-1 w-full rounded-lg bg-gray-200 hover:bg-gray-300 py-1.5 font-bold text-gray-700 disabled:opacity-50">
-                        🗑️ Delete Order
                     </button>
                 )}
             </div>

@@ -21,6 +21,7 @@ import {
 
 import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
+import Crackers from "./Crackers";
 
 function Navbar() {
     const navigate = useNavigate();
@@ -79,7 +80,7 @@ function Navbar() {
         setThemeOpen(false);
     };
 
-    /* SCROLL: EXPANDED HEADER TO COMPACT HEADER */
+    /* SCROLL */
 
     useEffect(() => {
         let ticking = false;
@@ -106,7 +107,7 @@ function Navbar() {
         };
     }, []);
 
-    /* LOAD NAVBAR MEDIA FROM SUPABASE */
+    /* LOAD NAVBAR MEDIA */
 
     useEffect(() => {
         let active = true;
@@ -238,7 +239,7 @@ function Navbar() {
         navbarMedia.media_type !== "none" &&
         Boolean(navbarMedia.media_url);
 
-    /* ORIGINAL IMAGE COLORS: NO GRADIENT OR DARK OVERLAY */
+    /* BACKGROUND */
 
     const mediaStyle = hasMedia
         ? {
@@ -289,7 +290,9 @@ function Navbar() {
                 }`}
             aria-label={`Shopping cart, ${cartCount} items`}
         >
-            <ShoppingCart size={22} />
+            <div className="p-2 rounded-full bg-amber-500 text-white shadow-md">
+                <ShoppingCart size={20} />
+            </div>
 
             {cartCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-yellow-300 text-gray-900 min-w-5 h-5 px-1 rounded-full text-[10px] flex items-center justify-center font-extrabold border-2 border-red-800">
@@ -385,11 +388,17 @@ function Navbar() {
             }}
         >
             {/* HEADER BACKGROUND */}
+
             <div
-                className={`relative overflow-hidden rounded-b-[20px] bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-600 animate-gradient transition-all duration-300 ease-in-out ${isScrolled ? "shadow-md" : "shadow-lg"
+                className={`relative overflow-hidden rounded-b-[20px] bg-gradient-to-r from-[#241442] via-[#54206d] to-[#7B2D8E] animate-gradient transition-all duration-300 ease-in-out ${isScrolled ? "shadow-md" : "shadow-lg"
                     }`}
                 style={mediaStyle}
-            > {/* VIDEO BACKGROUND */}
+            >
+                {/* CRACKERS */}
+
+                <Crackers />
+
+                {/* VIDEO BACKGROUND */}
 
                 {hasMedia && navbarMedia.media_type === "video" && (
                     <video
@@ -405,13 +414,12 @@ function Navbar() {
                     </video>
                 )}
 
-                {/* No black overlay: original media colors remain visible */}
-
                 <div className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-5">
+
                     {/* TOP ROW */}
 
                     <div
-                        className={`flex items-center gap-3 transition-all duration-300 ease-in-out  ${isScrolled
+                        className={`flex items-center gap-3 transition-all duration-300 ease-in-out ${isScrolled
                                 ? "min-h-[64px] sm:min-h-[68px]"
                                 : "min-h-[200px] sm:min-h-[230px]"
                             }`}
@@ -438,23 +446,35 @@ function Navbar() {
 
                             <div className="leading-none">
                                 <div
-                                    className={`font-extrabold tracking-tight transition-all duration-300 ${isScrolled
-                                            ? "text-base sm:text-xl"
-                                            : "text-xl sm:text-3xl"
+                                    className={`font-serif italic font-black tracking-wide transition-all duration-300 ${isScrolled
+                                            ? "text-lg sm:text-2xl"
+                                            : "text-2xl sm:text-4xl"
                                         }`}
                                 >
-                                    Apna Mart
+                                    <span className="text-yellow-300 drop-shadow-[0_0_8px_rgba(253,224,71,0.9)]">
+                                        Apna
+                                    </span>{" "}
+                                    <span className="text-white drop-shadow-[0_0_10px_rgba(244,114,182,1)]">
+                                        Mart
+                                    </span>
                                 </div>
 
-                                {!isScrolled && (
-                                    <div className="hidden sm:block text-[11px] text-white/90 font-medium tracking-wide mt-2">
-                                        Your Local Online Store
-                                    </div>
-                                )}
+                                {/* NEW TAGLINE: HIDE WHEN NAVBAR IS SMALL */}
+
+                                <div
+                                    className={`overflow-hidden transition-all duration-300 ease-in-out ${isScrolled
+                                            ? "max-h-0 opacity-0 mt-0"
+                                            : "max-h-8 opacity-100 mt-2"
+                                        }`}
+                                >
+                                    <p className="text-[9px] sm:text-[11px] text-yellow-100 font-semibold tracking-wide whitespace-nowrap drop-shadow-md">
+                                        Aapki Har Zaroorat, Ab Aapke Darwaze Par!
+                                    </p>
+                                </div>
                             </div>
                         </Link>
 
-                        {/* DESKTOP SEARCH: ALWAYS VISIBLE */}
+                        {/* DESKTOP SEARCH */}
 
                         <div
                             className={`hidden md:flex flex-1 min-w-0 max-w-3xl transition-all duration-300 ${isScrolled ? "mx-2" : "mx-5"
@@ -477,7 +497,7 @@ function Navbar() {
                                 to="/products"
                                 className="px-3 py-2 rounded-lg font-semibold hover:bg-white/15 transition"
                             >
-                                Products 
+                                Products
                             </Link>
 
                             {user ? (
@@ -577,7 +597,7 @@ function Navbar() {
                         </div>
                     </div>
 
-                    {/* MOBILE SEARCH: VISIBLE EVEN AFTER SCROLL */}
+                    {/* MOBILE SEARCH */}
 
                     <div className="md:hidden pb-3">
                         {searchButton(true)}
@@ -639,6 +659,7 @@ function Navbar() {
                     />
 
                     <div className="fixed top-0 right-0 h-full w-[86%] max-w-sm bg-white text-gray-800 z-[60] shadow-2xl md:hidden overflow-y-auto">
+
                         {/* DRAWER HEADER */}
 
                         <div className="bg-[var(--primary)] text-white px-4 py-4 flex items-center justify-between">
@@ -781,7 +802,6 @@ function Navbar() {
 
                                         <ChevronRight size={17} />
                                     </Link>
-
 
                                     {profile?.role === "admin" && (
                                         <Link

@@ -1,4 +1,5 @@
 
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -16,12 +17,12 @@ import {
     CheckCircle2,
     Loader2,
     ShoppingBasket,
-    Tag,
 } from "lucide-react";
 
 import { useCart } from "./cartcontext";
 import { supabase } from "./supabase";
 import Footer from "./Footer";
+import OrderSuccess from "./Ordersuccess";
 
 function Cart() {
     const navigate = useNavigate();
@@ -37,6 +38,7 @@ function Cart() {
     const [showCheckout, setShowCheckout] = useState(false);
     const [orderLoading, setOrderLoading] = useState(false);
     const [locationLoading, setLocationLoading] = useState(false);
+    const [orderSuccess, setOrderSuccess] = useState(false);
 
     const [customer, setCustomer] = useState({
         name: "",
@@ -64,34 +66,29 @@ function Cart() {
         return actualPrice;
     };
 
-    // Total MRP before discount
-    const mrpTotal = cart.reduce((sum, item) => {
-        return (
+    const mrpTotal = cart.reduce(
+        (sum, item) =>
             sum +
             (Number(item.price) || 0) *
-            Number(item.quantity || 0)
-        );
-    }, 0);
+            Number(item.quantity || 0),
+        0
+    );
 
-    // Total after product discounts
-    const offerTotal = cart.reduce((sum, item) => {
-        return (
+    const offerTotal = cart.reduce(
+        (sum, item) =>
             sum +
             getFinalPrice(item) *
-            Number(item.quantity || 0)
-        );
-    }, 0);
+            Number(item.quantity || 0),
+        0
+    );
 
-    // Total product discount
     const totalSavings = Math.max(0, mrpTotal - offerTotal);
 
-    // Delivery and handling
     const deliveryCharge =
         offerTotal > 0 && offerTotal < 100 ? 25 : 0;
 
     const handlingFee = cart.length > 0 ? 2 : 0;
 
-    // Final payable amount
     const total = offerTotal + deliveryCharge + handlingFee;
 
     const totalItems = cart.reduce(
@@ -240,6 +237,11 @@ function Cart() {
             return;
         }
 
+        if (!customer.location.trim()) {
+            alert("Please allow your location before placing the order.");
+            return;
+        }
+
         if (!cart.length) {
             alert("Your cart is empty.");
             return;
@@ -248,8 +250,10 @@ function Cart() {
         setOrderLoading(true);
 
         try {
-            const { data: sessionData, error: sessionError } =
-                await supabase.auth.getSession();
+            const {
+                data: sessionData,
+                error: sessionError,
+            } = await supabase.auth.getSession();
 
             if (sessionError) throw sessionError;
 
@@ -259,7 +263,6 @@ function Cart() {
                 ? null
                 : generateGuestToken();
 
-            // Send discounted product prices to RPC
             const items = cart.map((item) => ({
                 product_id: item.id,
                 product_name: item.name,
@@ -306,11 +309,17 @@ function Cart() {
 
             clearCart();
 
-            navigate(
-                currentUser
-                    ? `/order/${orderId}`
-                    : `/order/${orderId}?guest=1`
-            );
+            // SUCCESS POPUP
+            setOrderSuccess(true);
+
+            // REDIRECT AFTER 2.5 SECONDS
+            setTimeout(() => {
+                navigate(
+                    currentUser
+                        ? `/order/${orderId}`
+                        : `/order/${orderId}?guest=1`
+                );
+            }, 2500);
 
         } catch (error) {
             console.error("ORDER ERROR:", error);
@@ -367,10 +376,12 @@ function Cart() {
                         Delivery Charge
                     </span>
 
-                    <span className={`font-semibold ${deliveryCharge === 0
-                        ? "text-emerald-600"
-                        : "text-slate-800"
-                        }`}>
+                    <span
+                        className={`font-semibold ${deliveryCharge === 0
+                                ? "text-emerald-600"
+                                : "text-slate-800"
+                            }`}
+                    >
                         {deliveryCharge === 0
                             ? "FREE"
                             : `₹${deliveryCharge}`}
@@ -416,6 +427,14 @@ function Cart() {
     if (cart.length === 0) {
         return (
             <div className="min-h-screen bg-[#f3f7f5]">
+
+                {/* ONLY SUCCESS POPUP */}
+
+                {orderSuccess && (
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
+                        <OrderSuccess popup />
+                    </div>
+                )}
 
                 <div className="mx-auto flex min-h-[75vh] max-w-xl flex-col items-center justify-center px-5 text-center">
 
@@ -570,8 +589,6 @@ function Cart() {
                                 className="grid gap-5 p-4 sm:p-7 lg:grid-cols-2"
                             >
 
-                                {/* CUSTOMER DETAILS */}
-
                                 <div className="space-y-4">
 
                                     <div>
@@ -623,28 +640,6 @@ function Cart() {
                                         />
                                     </div>
 
-                                    <button
-                                        type="button"
-                                        onClick={getLocation}
-                                        disabled={locationLoading}
-                                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
-                                    >
-                                        {locationLoading ? (
-                                            <Loader2
-                                                size={17}
-                                                className="animate-spin"
-                                            />
-                                        ) : (
-                                            <MapPin size={17} />
-                                        )}
-
-                                        {locationLoading
-                                            ? "Getting Location..."
-                                            : customer.location
-                                                ? "Location Added"
-                                                : "Use My Current Location"}
-                                    </button>
-
                                     {customer.location && (
                                         <p className="break-all text-xs text-emerald-700">
                                             {customer.location}
@@ -652,8 +647,6 @@ function Cart() {
                                     )}
 
                                 </div>
-
-                                {/* CHECKOUT BILL */}
 
                                 <div className="flex flex-col justify-between rounded-2xl bg-[#f3f7f5] p-4 sm:p-5">
 
@@ -684,8 +677,30 @@ function Cart() {
                                     <div className="mt-6 space-y-2">
 
                                         <button
+                                            type="button"
+                                            onClick={getLocation}
+                                            disabled={locationLoading}
+                                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                                        >
+                                            {locationLoading ? (
+                                                <Loader2
+                                                    size={17}
+                                                    className="animate-spin"
+                                                />
+                                            ) : (
+                                                <MapPin size={17} />
+                                            )}
+
+                                            {locationLoading
+                                                ? "Getting Location..."
+                                                : customer.location
+                                                    ? "Location Added"
+                                                    : "Use My Current Location"}
+                                        </button>
+
+                                        <button
                                             type="submit"
-                                            disabled={orderLoading}
+                                            disabled={orderLoading || orderSuccess}
                                             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-60"
                                         >
                                             {orderLoading ? (
@@ -759,8 +774,6 @@ function Cart() {
                                     className="flex gap-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm transition hover:border-emerald-200 sm:gap-4 sm:p-3"
                                 >
 
-                                    {/* PRODUCT IMAGE */}
-
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -780,8 +793,6 @@ function Cart() {
                                             </span>
                                         )}
                                     </button>
-
-                                    {/* PRODUCT DETAILS */}
 
                                     <div className="flex min-w-0 flex-1 flex-col justify-between">
 
@@ -816,8 +827,6 @@ function Cart() {
 
                                             </div>
                                         </div>
-
-                                        {/* QUANTITY CONTROLS */}
 
                                         <div className="mt-2 flex items-center justify-between gap-2">
 
@@ -910,8 +919,6 @@ function Cart() {
                         <div className="space-y-4 p-4">
 
                             <BillDetails />
-
-                           
 
                             {offerTotal >= 100 ? (
                                 <div className="flex items-center gap-2 rounded-lg bg-emerald-50 p-2.5 text-[11px] font-bold text-emerald-700">

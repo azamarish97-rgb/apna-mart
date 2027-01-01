@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -9,13 +8,14 @@ import "swiper/css";
 import "swiper/css/free-mode";
 
 import { supabase } from "./supabase";
+import { Link } from "react-router-dom";
 
 // =====================================================
 // CATEGORY IMAGES
 // Direct online image URLs
 // =====================================================
 
-const categoryImages = {
+export const categoryImages = {
     Grocery:
         "arish.jpeg",
 
@@ -208,7 +208,8 @@ const categoryImages = {
     "Pickles & Papad":
         "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=300",
 
-    'Dairy & Beverages': 'https://cms.paramountglobal.com/wp-content/uploads/2024/11/7_55d8f6b053bcb81f1080ed83a40c2344.jpg',
+    "Dairy & Beverages":
+        "https://cms.paramountglobal.com/wp-content/uploads/2024/11/7_55d8f6b053bcb81f1080ed83a40c2344.jpg",
 
     "Salt & Sugar":
         "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=300",
@@ -225,18 +226,14 @@ const categoryImages = {
 // =====================================================
 
 function Categories() {
-
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const navigate = useNavigate();
 
     // GET CATEGORIES FROM SUPABASE
-
     useEffect(() => {
-
         const getCategories = async () => {
-
             setLoading(true);
 
             const { data, error } = await supabase
@@ -259,72 +256,57 @@ function Categories() {
             ];
 
             setCategories(unique);
-
             setLoading(false);
         };
 
         getCategories();
-
     }, []);
 
     // CATEGORY CLICK
-
     const handleClick = (name) => {
-
-        navigate(
-            `/products?category=${encodeURIComponent(name)}`
-        );
-
+        navigate(`/products?category=${encodeURIComponent(name)}`);
     };
 
     // LOADING
-
     if (loading) {
-
         return (
-
             <div className="max-w-7xl mx-auto px-4 sm:px-5 mt-8 sm:mt-10">
-
                 <div className="flex gap-3 overflow-hidden">
-
                     {[...Array(6)].map((_, i) => (
-
                         <div
                             key={i}
-                            className="
-                                bg-gray-100
-                                rounded-2xl
-                                h-32
-                                w-28
-                                flex-shrink-0
-                                animate-pulse
-                            "
+                            className="bg-gray-100 rounded-2xl h-32 w-28 flex-shrink-0 animate-pulse"
                         />
-
                     ))}
-
                 </div>
-
             </div>
-
         );
-
     }
 
     // EMPTY
-
     if (categories.length === 0) {
         return null;
     }
 
     // UI
-
     return (
 
-        <section className="max-w-7xl mx-auto px-4 sm:px-5 mt-8 sm:mt-10">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-main)] mb-4">
-                Shop by Category
-            </h2>
+        <section className="max-w-7xl  px-4 sm:px-5 mt-1 mx-1 sm:mt-10
+    bg-gradient-to-br from-violet-900 via-purple-800 to-fuchsia-700 pt-2
+    rounded-3xl shadow-xl ">
+       
+            <div className="flex items-center justify-between gap-3 mb-4">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white drop-shadow-sm">
+                    Shop by Category
+                </h2>
+
+                <Link
+                    to="/categories"
+                    className="text-sm font-semibold text-[var(--primary)] hover:underline"
+                >
+                    All Categories →
+                </Link>
+            </div>
 
             <Swiper
                 modules={[FreeMode]}
@@ -339,16 +321,14 @@ function Categories() {
                         <button
                             type="button"
                             onClick={() => handleClick(cat)}
-                            className="group w-full text-center cursor-pointer rounded-3xl
-                               focus-visible:outline-2 focus-visible:outline-green-600"
+                            className="group  w-full text-center cursor-pointer rounded-3xl focus-visible:outline-2 focus-visible:outline-green-600"
                         >
                             <div className="aspect-square w-full rounded-3xl overflow-hidden bg-green-50">
                                 <img
                                     src={categoryImages[cat] || categoryImages.Grocery}
                                     alt=""
                                     loading="lazy"
-                                    className="block w-full h-full object-cover transition-transform
-                   duration-200 group-hover:scale-110"
+                                    className="block w-full h-full object-cover transition-transform duration-200 group-hover:scale-110"
                                     onError={(e) => {
                                         e.currentTarget.onerror = null;
                                         e.currentTarget.src = categoryImages.Grocery;
@@ -356,8 +336,7 @@ function Categories() {
                                 />
                             </div>
 
-                            <p className="mt-2 text-xs sm:text-sm font-semibold leading-tight
-                                  text-[var(--text-main)] line-clamp-2">
+                            <p className="mt-2 text-xs text-white sm:text-sm font-semibold leading-tight text-[var(--text-main)] line-clamp-2">
                                 {cat}
                             </p>
                         </button>
@@ -365,9 +344,7 @@ function Categories() {
                 ))}
             </Swiper>
         </section>
-
     );
-
 }
 
 export default Categories;

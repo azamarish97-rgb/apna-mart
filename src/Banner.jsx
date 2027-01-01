@@ -87,7 +87,7 @@ function Banner() {
     // =====================================================
 
     return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-3 sm:pt-6">
+        <div className="max-w-7xl  px-0.5 mt-5 sm:px-5 mx-1 sm:pt-6">
 
             <Swiper
                 modules={[Autoplay, Pagination]}
@@ -120,7 +120,7 @@ function Banner() {
                                     banner.link_url
                                 )
                             }
-                            className={`relative w-full aspect-[5/2] sm:aspect-[4/1] overflow-hidden bg-[var(--primary-light)] ${banner.link_url ? "cursor-pointer" : ""}`}
+                            className={`relative w-full h-45 aspect-[5/2] sm:aspect-[4/1] overflow-hidden bg-[var(--primary-light)] ${banner.link_url ? "cursor-pointer" : ""}`}
                         >
 
                             {/* Image poore banner mein bharegi */}

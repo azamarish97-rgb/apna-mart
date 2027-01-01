@@ -17,6 +17,8 @@ const emptyProduct = {
     weight: "",
     image_url: "",
     is_active: true,
+    is_deal: false,
+    is_new_arrival: false,
 };
 
 const emptyBanner = {
@@ -238,6 +240,8 @@ function AdminDashboard() {
                 weight: form.weight.trim() || null,
                 image_url: form.image_url.trim() || null,
                 is_active: form.is_active,
+                is_deal: Boolean(form.is_deal),
+                is_new_arrival: Boolean(form.is_new_arrival),
                 updated_at: new Date().toISOString(),
             };
 
@@ -281,6 +285,8 @@ function AdminDashboard() {
             weight: product.weight || "",
             image_url: product.image_url || "",
             is_active: product.is_active ?? true,
+            is_deal: product.is_deal ?? false,
+            is_new_arrival: product.is_new_arrival ?? false,
         });
 
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -301,6 +307,42 @@ function AdminDashboard() {
             await fetchProducts();
         } catch (error) {
             alert(`Status change nahi hua ❌\n${error.message}`);
+        }
+    };
+
+    const handleToggleDeal = async (product) => {
+        try {
+            const { error } = await supabase
+                .from("products")
+                .update({
+                    is_deal: !product.is_deal,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq("id", product.id);
+
+            if (error) throw error;
+
+            await fetchProducts();
+        } catch (error) {
+            alert(`Deal status change nahi hua ❌\n${error.message}`);
+        }
+    };
+
+    const handleToggleNewArrival = async (product) => {
+        try {
+            const { error } = await supabase
+                .from("products")
+                .update({
+                    is_new_arrival: !product.is_new_arrival,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq("id", product.id);
+
+            if (error) throw error;
+
+            await fetchProducts();
+        } catch (error) {
+            alert(`New Arrival status change nahi hua ❌\n${error.message}`);
         }
     };
 
@@ -512,6 +554,12 @@ function AdminDashboard() {
                                 is_active:
                                     String(row.is_active ?? "true")
                                         .toLowerCase() !== "false",
+                                is_deal:
+                                    String(row.is_deal ?? "false")
+                                        .toLowerCase() === "true",
+                                is_new_arrival:
+                                    String(row.is_new_arrival ?? "false")
+                                        .toLowerCase() === "true",
                             };
                         })
                         .filter(Boolean);
@@ -1492,6 +1540,16 @@ function AdminDashboard() {
                             Active product
                         </label>
 
+                        <label className="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-xs font-bold text-purple-800">
+                            <input type="checkbox" name="is_deal" checked={form.is_deal} onChange={handleProductChange} />
+                            Show in Deal Section
+                        </label>
+
+                        <label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+                            <input type="checkbox" name="is_new_arrival" checked={form.is_new_arrival} onChange={handleProductChange} />
+                            Show in New Arrivals
+                        </label>
+
                         <div className="flex flex-wrap items-end gap-2">
                             <button disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50">
                                 {saving ? "Saving..." : editingId ? "Update Product" : "Add Product"}
@@ -1510,7 +1568,7 @@ function AdminDashboard() {
                     <div>
                         <h2 className="text-sm font-black">📄 Bulk CSV Upload</h2>
                         <p className="mt-1 text-[11px] text-gray-500">
-                            Columns: name, price, offer_price, category, description, stock, weight, image_url, is_active
+                            Columns: name, price, offer_price, category, description, stock, weight, image_url, is_active, is_deal, is_new_arrival
                         </p>
                     </div>
                     <input
@@ -1659,11 +1717,24 @@ function AdminDashboard() {
                                         (id) => String(id) === String(product.id)
                                     );
 
+                                    const actualPrice = Number(product.price);
+                                    const offerPrice = Number(product.offer_price);
+
                                     const hasOffer =
+                                        Number.isFinite(actualPrice) &&
+                                        actualPrice > 0 &&
                                         product.offer_price !== null &&
                                         product.offer_price !== undefined &&
                                         product.offer_price !== "" &&
-                                        Number(product.offer_price) < Number(product.price);
+                                        Number.isFinite(offerPrice) &&
+                                        offerPrice > 0 &&
+                                        offerPrice < actualPrice;
+
+                                    const discountPercentage = hasOffer
+                                        ? Math.round(
+                                            ((actualPrice - offerPrice) / actualPrice) * 100
+                                        )
+                                        : 0;
 
                                     const displayPrice = hasOffer
                                         ? product.offer_price
@@ -1694,16 +1765,27 @@ function AdminDashboard() {
                                                 <h3 title={product.name} className="line-clamp-2 min-h-8 text-[11px] font-black">
                                                     {product.name}
                                                 </h3>
-                                                <p className="mt-1 text-xs font-black text-blue-600">₹{displayPrice}</p>
-                                                {hasOffer && <p className="text-[9px] text-gray-400 line-through">₹{product.price}</p>}
+                                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                                    <span className="text-xs font-black text-blue-600">₹{displayPrice}</span>
+                                                    {hasOffer && (
+                                                        <>
+                                                            <span className="text-[9px] text-gray-400 line-through">₹{product.price}</span>
+                                                            <span className="rounded bg-green-100 px-1.5 py-0.5 text-[9px] font-black text-green-700">
+                                                                {discountPercentage}% OFF
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </div>
                                                 <p className={`mt-1 text-[10px] ${Number(product.stock) <= 0 ? "text-red-600" : "text-gray-500"}`}>
                                                     Stock: {product.stock}
                                                 </p>
                                                 {product.category && <p className="truncate text-[9px] text-gray-400">{product.category}</p>}
 
-                                                <div className="mt-2 grid grid-cols-3 gap-1">
+                                                <div className="mt-2 grid grid-cols-2 gap-1">
                                                     <button onClick={() => handleEdit(product)} className="rounded bg-blue-50 py-1.5 text-[10px] font-bold text-blue-700">Edit</button>
                                                     <button onClick={() => handleToggleActive(product)} className="rounded bg-yellow-50 py-1.5 text-[10px] font-bold text-yellow-700">{product.is_active ? "Off" : "On"}</button>
+                                                    <button onClick={() => handleToggleDeal(product)} className={`rounded py-1.5 text-[10px] font-bold ${product.is_deal ? "bg-purple-600 text-white" : "bg-purple-50 text-purple-700"}`}>{product.is_deal ? "Deal ON" : "Add Deal"}</button>
+                                                    <button onClick={() => handleToggleNewArrival(product)} className={`rounded py-1.5 text-[10px] font-bold ${product.is_new_arrival ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-800"}`}>{product.is_new_arrival ? "New ON" : "Add New"}</button>
                                                     <button onClick={() => handleDelete(product.id)} className="rounded bg-red-50 py-1.5 text-[10px] font-bold text-red-700">Del</button>
                                                 </div>
                                             </div>

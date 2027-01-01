@@ -17,7 +17,7 @@ function OfferStrip() {
     ];
 
     return (
-        <div className="bg-[var(--primary)]  sm:mt-10">
+        <div className="bg-[var(--primary)]  my-1 sm:mt-10">
 
             <div className="max-w-7xl mx-auto px-4 sm:px-5 py-3">
 

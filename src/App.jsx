@@ -13,7 +13,7 @@ import Cart from "./cart";
 import Login from "./login";
 import Signup from "./signup";
 import Navbar from "./navbar";
-import OrderSuccess from "./ordersuccess";
+import OrderSuccess from "./Ordersuccess";
 import { CartProvider } from "./cartcontext";
 import MyOrders from "./myorders";
 import OrderDetails from "./OrderDetails";
@@ -25,6 +25,9 @@ import Search from "./Search";
 import BottomNav from "./BottomNav";
 import WelcomeScreen from "./WelcomeScreen";
 import Account from "./Account";
+import DealsSection from "./DealsSection";
+import NewArrivals from "./NewArrivals";
+import Category2 from "./Category2";
 
 function AppLayout() {
   const location = useLocation();
@@ -57,6 +60,11 @@ function AppLayout() {
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/search" element={<Search />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/deals" element={<DealsSection />} />
+          <Route path="/new-arrivals" element={<NewArrivals />} />
+          <Route path="/categories" element={<Category2 />} />
+        
+
         </Routes>
       </main>
 

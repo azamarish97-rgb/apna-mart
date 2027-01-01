@@ -1,9 +1,9 @@
 
-
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
+import { ShoppingCart } from "lucide-react";
 
 const PAGE_SIZE = 15;
 
@@ -17,6 +17,12 @@ function Products() {
     const [searchParams] = useSearchParams();
     const selectedCategory = searchParams.get("category");
 
+    const navigate = useNavigate();
+
+    const openProduct = (id) => {
+        navigate(`/product/${id}`);
+    };
+
     const sentinelRef = useRef(null);
     const requestLockRef = useRef(false);
     const nextPageRef = useRef(1);
@@ -27,6 +33,11 @@ function Products() {
         decreaseQuantity,
         increaseQuantity,
     } = useCart();
+
+    const cartCount = cart.reduce(
+        (total, item) => total + item.quantity,
+        0
+    );
 
     // FETCH PRODUCTS
     useEffect(() => {
@@ -65,7 +76,6 @@ function Products() {
                 setProducts([]);
             } else {
                 const fetchedProducts = data || [];
-
                 setProducts(fetchedProducts);
                 nextPageRef.current = 1;
                 setHasMore(fetchedProducts.length === PAGE_SIZE);
@@ -89,9 +99,7 @@ function Products() {
             loadingMore ||
             !hasMore ||
             fetchError
-        ) {
-            return;
-        }
+        ) return;
 
         requestLockRef.current = true;
         setLoadingMore(true);
@@ -140,9 +148,7 @@ function Products() {
     useEffect(() => {
         const sentinel = sentinelRef.current;
 
-        if (!sentinel || loading || !hasMore || fetchError) {
-            return;
-        }
+        if (!sentinel || loading || !hasMore || fetchError) return;
 
         const observer = new IntersectionObserver(
             (entries) => {
@@ -156,13 +162,7 @@ function Products() {
         observer.observe(sentinel);
 
         return () => observer.disconnect();
-    }, [
-        loading,
-        hasMore,
-        fetchError,
-        products.length,
-        selectedCategory,
-    ]);
+    }, [loading, hasMore, fetchError, products.length, selectedCategory]);
 
     // DISCOUNT
     const getDiscount = (price, offerPrice) => {
@@ -171,13 +171,10 @@ function Products() {
             offerPrice == null ||
             Number(price) <= 0 ||
             Number(offerPrice) >= Number(price)
-        ) {
-            return 0;
-        }
+        ) return 0;
 
         return Math.round(
-            ((Number(price) - Number(offerPrice)) /
-                Number(price)) * 100
+            ((Number(price) - Number(offerPrice)) / Number(price)) * 100
         );
     };
 
@@ -203,32 +200,47 @@ function Products() {
 
                 {/* HEADING */}
 
-                <div className="mb-5 px-1">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold text-[#183B2A]">
-                        {selectedCategory
-                            ? `${selectedCategory} 🛒`
-                            : "All Products 🛒"}
-                    </h1>
+                {/* HEADING */}
+                <div className="mb-5 px-1 flex items-center justify-between gap-3">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#183B2A]">
+                            {selectedCategory
+                                ? `${selectedCategory} 🛒`
+                                : "All Products 🛒"}
+                        </h1>
 
-                    <p className="text-gray-500 text-sm mt-1">
-                        Fresh products at the best prices
-                    </p>
+                        <p className="text-gray-500 text-sm mt-1">
+                            Fresh products at the best prices
+                        </p>
+                    </div>
+
+                    {/* CART BUTTON */}
+                    <Link
+                        to="/cart"
+                        className="relative shrink-0 flex items-center justify-center w-12 h-12 rounded-xl bg-[#16834A] text-white shadow-md hover:bg-[#126B3C] transition"
+                        aria-label={`Shopping cart, ${cartCount} items`}
+                    >
+                        <ShoppingCart size={23} />
+
+                        {cartCount > 0 && (
+                            <span className="absolute -top-2 -right-2 bg-yellow-300 text-gray-900 min-w-5 h-5 px-1 rounded-full text-[10px] flex items-center justify-center font-extrabold border-2 border-white">
+                                {cartCount}
+                            </span>
+                        )}
+                    </Link>
                 </div>
 
-                {/* ERROR */}
 
+                {/* ERROR */}
                 {fetchError && products.length === 0 ? (
                     <div className="bg-white p-8 text-center shadow-sm">
                         <div className="text-5xl mb-4">⚠️</div>
-
                         <h2 className="text-xl font-bold text-gray-700">
                             Unable to load products
                         </h2>
-
                         <p className="text-gray-500 mt-2">
                             Please check your connection and try again.
                         </p>
-
                         <button
                             onClick={() => window.location.reload()}
                             className="mt-5 bg-green-600 text-white px-6 py-3 font-semibold"
@@ -239,11 +251,9 @@ function Products() {
                 ) : products.length === 0 ? (
                     <div className="bg-white p-10 text-center shadow-sm">
                         <div className="text-6xl mb-4">📦</div>
-
                         <h2 className="text-xl font-bold text-gray-700">
                             No products available
                         </h2>
-
                         <p className="text-gray-500 mt-2">
                             Please check again later.
                         </p>
@@ -251,7 +261,6 @@ function Products() {
                 ) : (
                     <>
                         {/* PRODUCT GRID */}
-
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-0">
                             {products.map((product) => {
                                 const discount = getDiscount(
@@ -261,8 +270,7 @@ function Products() {
 
                                 const hasOffer =
                                     product.offer_price != null &&
-                                    Number(product.offer_price) <
-                                    Number(product.price);
+                                    Number(product.offer_price) < Number(product.price);
 
                                 const stock = Math.max(
                                     0,
@@ -276,10 +284,18 @@ function Products() {
                                 return (
                                     <div
                                         key={product.id}
-                                        className="bg-white overflow-hidden border-r border-b border-[#E5EDE5] shadow-sm"
+                                        onClick={() => openProduct(product.id)}
+                                        role="link"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                openProduct(product.id);
+                                            }
+                                        }}
+                                        className="bg-white overflow-hidden border-r border-b border-[#E5EDE5] shadow-sm cursor-pointer hover:shadow-md transition-shadow"
                                     >
                                         {/* IMAGE */}
-
                                         <div className="relative h-44 sm:h-56 bg-[#EDF3EA] overflow-hidden">
                                             {product.image_url ? (
                                                 <img
@@ -306,9 +322,7 @@ function Products() {
                                         </div>
 
                                         {/* CONTENT */}
-
                                         <div className="p-3 sm:p-4">
-
                                             <p className="text-[10px] sm:text-xs text-[#16834A] font-semibold uppercase truncate">
                                                 {product.category || "Grocery"}
                                             </p>
@@ -323,17 +337,13 @@ function Products() {
                                                 </p>
                                             )}
 
-                                          
-
                                             {/* PRICE */}
-
                                             <div className="mt-3">
                                                 {hasOffer ? (
                                                     <div className="flex items-center gap-2 flex-wrap">
                                                         <span className="text-lg sm:text-xl font-extrabold text-[#16834A]">
                                                             ₹{product.offer_price}
                                                         </span>
-
                                                         <span className="text-xs sm:text-sm text-gray-400 line-through">
                                                             ₹{product.price}
                                                         </span>
@@ -346,7 +356,6 @@ function Products() {
                                             </div>
 
                                             {/* STOCK */}
-
                                             <div className="mt-2">
                                                 {stock > 0 ? (
                                                     <p className="text-[11px] sm:text-xs text-gray-500">
@@ -360,44 +369,51 @@ function Products() {
                                             </div>
 
                                             {/* CART CONTROLS */}
-
                                             {stock > 0 && cartItem ? (
-                                                <div className="flex items-center justify-between mt-3 border border-[#16834A] overflow-hidden">
-
+                                                <div
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="flex items-center justify-between mt-2 border border-[#16834A] rounded-lg overflow-hidden h-9"
+                                                >
                                                     <button
-                                                        onClick={() =>
-                                                            decreaseQuantity(product.id)
-                                                        }
-                                                        className="w-10 sm:w-12 py-2.5 bg-[#EDF3EA] text-xl font-bold text-[#16834A]"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            decreaseQuantity(product.id);
+                                                        }}
+                                                        className="w-9 h-full bg-[#EDF3EA] text-lg font-bold text-[#16834A] active:bg-green-100"
                                                     >
                                                         −
                                                     </button>
 
-                                                    <span className="font-bold text-[#183B2A]">
+                                                    <span className="font-bold text-sm text-[#183B2A]">
                                                         {cartItem.quantity}
                                                     </span>
 
                                                     <button
-                                                        onClick={() =>
-                                                            increaseQuantity(product.id)
-                                                        }
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            increaseQuantity(product.id);
+                                                        }}
                                                         disabled={cartItem.quantity >= stock}
-                                                        className="w-10 sm:w-12 py-2.5 bg-[#16834A] text-white text-xl font-bold disabled:bg-gray-300"
+                                                        className="w-9 h-full bg-[#16834A] text-white text-lg font-bold disabled:bg-gray-300"
                                                     >
                                                         +
                                                     </button>
                                                 </div>
                                             ) : stock > 0 ? (
                                                 <button
-                                                    onClick={() => addToCart(product)}
-                                                    className="w-full mt-3 bg-[#16834A] text-white py-2.5 font-bold text-xs sm:text-sm hover:bg-[#126B3C] active:scale-95 transition"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        addToCart(product);
+                                                    }}
+                                                    className="w-full mt-2 bg-[#16834A] text-white py-2 rounded-lg font-bold text-xs sm:text-sm hover:bg-[#126B3C] active:scale-95 transition"
                                                 >
                                                     + Add to Cart
                                                 </button>
                                             ) : (
                                                 <button
                                                     disabled
-                                                    className="w-full mt-3 bg-gray-200 text-gray-500 py-2.5 font-semibold text-xs sm:text-sm"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="w-full mt-2 bg-gray-200 text-gray-500 py-2 rounded-lg font-semibold text-xs sm:text-sm"
                                                 >
                                                     Out of Stock
                                                 </button>
@@ -409,7 +425,6 @@ function Products() {
                         </div>
 
                         {/* INFINITE SCROLL */}
-
                         {hasMore && (
                             <div
                                 ref={sentinelRef}
@@ -421,7 +436,6 @@ function Products() {
                         {loadingMore && (
                             <div className="flex justify-center items-center gap-3 py-6">
                                 <div className="w-6 h-6 border-4 border-gray-300 border-t-green-600 rounded-full animate-spin" />
-
                                 <p className="text-gray-500 text-sm">
                                     Loading more products...
                                 </p>

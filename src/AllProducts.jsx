@@ -4,6 +4,33 @@ import { supabase } from "./supabase";
 import { useCart } from "./cartcontext";
 import { useSearchParams, useNavigate } from "react-router-dom";
 
+// Total kitne products dikhane hain
+const MAX_PRODUCTS = 30;
+
+// Is visit ke liye list yaad rakhta hai
+const randomIdsCache = new Map();
+
+// Aaj ka din (India time). Raat 12 baje badalta hai.
+const TODAY = Math.floor((Date.now() + 5.5 * 60 * 60 * 1000) / 86400000);
+
+// Din + product ID se ek random jaisa number banata hai
+const dailyScore = (id) => {
+    let hash = 2166136261;
+
+    for (const char of `${TODAY}:${id}`) {
+        hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    }
+
+    hash = Math.imul(hash ^ (hash >>> 16), 2246822507);
+    hash = Math.imul(hash ^ (hash >>> 13), 3266489909);
+
+    return (hash ^ (hash >>> 16)) >>> 0;
+};
+
+// Din bhar same order, agle din naya order
+const dailyShuffle = (list) =>
+    [...list].sort((a, b) => dailyScore(a) - dailyScore(b));
+
 function AllProducts() {
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -83,38 +110,61 @@ function AllProducts() {
             }
 
             const from = pageRef.current * BATCH_SIZE;
-            const to = from + BATCH_SIZE - 1;
 
             try {
-                let query = supabase
-                    .from("products")
-                    .select(PRODUCT_COLUMNS)
-                    .eq("is_active", true)
-                    .order("created_at", {
-                        ascending: false,
-                    })
-                    .range(from, to);
+                const cacheKey = selectedCategory || "all";
 
-                if (selectedCategory) {
-                    query = query.eq(
-                        "category",
-                        selectedCategory
-                    );
+                // Step 1: sirf IDs lao aur unme se random 30 chuno
+                if (!randomIdsCache.has(cacheKey)) {
+                    let idQuery = supabase
+                        .from("products")
+                        .select("id")
+                        .eq("is_active", true);
+
+                    if (selectedCategory) {
+                        idQuery = idQuery.eq("category", selectedCategory);
+                    }
+
+                    const { data: idRows, error: idError } = await idQuery;
+
+                    if (idError) throw idError;
+
+                    if (!randomIdsCache.has(cacheKey)) {
+                        randomIdsCache.set(
+                            cacheKey,
+                            dailyShuffle((idRows || []).map((row) => row.id))
+                                .slice(0, MAX_PRODUCTS)
+                        );
+                    }
                 }
-
-                const { data, error } = await query;
 
                 if (requestId !== requestIdRef.current) {
                     return;
                 }
 
-                if (error) {
-                    console.error("PRODUCT ERROR:", error);
+                // Step 2: un IDs mein se agla batch lao
+                const ids = randomIdsCache.get(cacheKey);
+                const batchIds = ids.slice(from, from + BATCH_SIZE);
 
-                    setFetchError(true);
-                    setHasMore(false);
-                    hasMoreRef.current = false;
-                    return;
+                let data = [];
+
+                if (batchIds.length > 0) {
+                    const result = await supabase
+                        .from("products")
+                        .select(PRODUCT_COLUMNS)
+                        .eq("is_active", true)
+                        .in("id", batchIds);
+
+                    if (requestId !== requestIdRef.current) {
+                        return;
+                    }
+
+                    if (result.error) throw result.error;
+
+                    // Random order wapas lagao
+                    data = batchIds
+                        .map((id) => result.data.find((item) => item.id === id))
+                        .filter(Boolean);
                 }
 
                 const newProducts = data || [];
@@ -131,7 +181,7 @@ function AllProducts() {
                 pageRef.current += 1;
 
                 const moreAvailable =
-                    newProducts.length === BATCH_SIZE;
+                    from + BATCH_SIZE < ids.length;
 
                 hasMoreRef.current = moreAvailable;
                 setHasMore(moreAvailable);
@@ -228,15 +278,14 @@ function AllProducts() {
     }
 
     return (
-        <main className="bg-[var(--page-bg)] min-h-screen px-3 sm:px-5 py-5 sm:py-10">
-            <div className="max-w-7xl mx-auto">
+        <main className="bg-gradient-to-br from-violet-100 via-purple-100 to-fuchsia-100 min-h-screen px-0.5 sm:px-5 py-0 space-y-0">   <div className="max-w-7xl mx-auto">
 
                 {/* HEADER */}
                 <div className="mb-4 sm:mb-8">
                     <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)]">
                         {selectedCategory
                             ? `${selectedCategory} 🛒`
-                            : "All Products 🛒"}
+                            : " Products 🛒"}
                     </h1>
 
                     <p className="text-sm sm:text-base text-gray-500 mt-0.5">
@@ -279,7 +328,7 @@ function AllProducts() {
                 ) : (
                     <>
                         {/* PRODUCT GRID */}
-                        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
+                        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-0.5 sm:gap-3">
                             {products.map((product) => {
                                 const discount = getDiscount(
                                     product.price,
@@ -437,9 +486,9 @@ function AllProducts() {
                             )}
 
                             {!hasMore && !loadingMore && (
-                                <p className="text-sm text-gray-500">
-                                    🎉 All products loaded
-                                </p>
+                                        <p className="text-xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-green-700 via-amber-500 to-green-600 bg-clip-text text-transparent drop-shadow-sm">
+                                            Apno Ki Pasand, Apno Ka Mart!
+                                        </p>
                             )}
                         </div>
                     </>

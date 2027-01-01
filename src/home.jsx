@@ -1,3 +1,4 @@
+
 import Banner from "./Banner";
 import Categories from "./Categories";
 import OfferStrip from "./OfferStrip";
@@ -6,35 +7,46 @@ import NewArrivals from "./NewArrivals";
 import AllProducts from "./AllProducts";
 import WhyChooseUs from "./WhyChooseUs";
 import Footer from "./Footer";
+import Category2 from "./Category2";
 
-// Section ke andar ka upar wala margin kam karta hai
-const band = "empty:hidden mt-2 sm:mt-4 py-3 sm:py-4 [&>div]:!mt-0";
+// Common section spacing
+const sectionStyle = "empty:hidden mt-3 sm:mt-5 py-2 sm:py-3 [&>div]:!mt-0";
 
 function Home() {
     return (
         <main className="bg-[var(--page-bg)] min-h-screen overflow-x-clip text-[var(--text-main)]">
+
+            {/* TOP BANNER */}
             <Banner />
-            <Categories />
+
+            {/* OFFER STRIP */}
             <OfferStrip />
 
-            <section className={`${band} bg-[var(--primary-light)]`}>
+            {/* CATEGORIES */}
+            <Categories />
+
+            {/* DEALS + NEW ARRIVALS */}
+           
                 <DealsSection />
-            </section>
-
-            <Banner />
-
-            <section className={`${band} bg-white`}>
                 <NewArrivals />
-            </section>
+           
 
-            <Banner />
+            {/* PROMOTIONAL BANNER */}
+           
+            <Category2/>
 
             {/* ALL PRODUCTS */}
             <AllProducts />
 
+            {/* BOTTOM BANNER */}
             <Banner />
+
+            {/* WHY CHOOSE US */}
             <WhyChooseUs />
+
+            {/* FOOTER */}
             <Footer />
+
         </main>
     );
 }

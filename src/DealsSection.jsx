@@ -1,7 +1,15 @@
+
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { FreeMode } from "swiper/modules";
+
+import {
+    Flame,
+    ArrowRight,
+    ShoppingBag,
+    Zap,
+} from "lucide-react";
 
 import "swiper/css";
 import "swiper/css/free-mode";
@@ -22,18 +30,11 @@ function DealsSection() {
         increaseQuantity,
     } = useCart();
 
-    // =====================================================
-    // OPEN PRODUCT DETAILS
-    // =====================================================
-
     const openProduct = (productId) => {
         navigate(`/product/${productId}`);
     };
 
-    // =====================================================
-    // GET DISCOUNTED PRODUCTS
-    // =====================================================
-
+    // FETCH ADMIN SELECTED DEALS
     useEffect(() => {
         const getDeals = async () => {
             setLoading(true);
@@ -42,29 +43,24 @@ function DealsSection() {
                 .from("products")
                 .select("*")
                 .eq("is_active", true)
+                .eq("is_deal", true)
                 .not("offer_price", "is", null)
-                .order("created_at", {
-                    ascending: false,
-                })
-                .limit(10);
+                .order("created_at", { ascending: false });
 
             if (error) {
-                console.error("SUPABASE ERROR:", error);
-                setLoading(false);
-                return;
+                console.error("DEALS ERROR:", error);
+                setDeals([]);
+            } else {
+                setDeals(data || []);
             }
 
-            setDeals(data || []);
             setLoading(false);
         };
 
         getDeals();
     }, []);
 
-    // =====================================================
     // DISCOUNT
-    // =====================================================
-
     const getDiscount = (price, offerPrice) => {
         if (
             !price ||
@@ -76,23 +72,19 @@ function DealsSection() {
 
         return Math.round(
             ((Number(price) - Number(offerPrice)) /
-                Number(price)) *
-            100
+                Number(price)) * 100
         );
     };
 
-    // =====================================================
     // LOADING
-    // =====================================================
-
     if (loading) {
         return (
             <div className="max-w-7xl mx-auto px-3 sm:px-5 mt-6 sm:mt-10">
-                <div className="flex gap-2 sm:gap-3 overflow-hidden">
+                <div className="flex gap-2 overflow-hidden">
                     {[...Array(6)].map((_, i) => (
                         <div
                             key={i}
-                            className="h-44 sm:h-56 w-[31%] sm:w-[23%] lg:w-[15%] flex-shrink-0 rounded-xl bg-[var(--primary-light)] animate-pulse"
+                            className="h-48 sm:h-56 w-[31%] sm:w-[23%] lg:w-[15%] flex-shrink-0 rounded-xl bg-purple-100 animate-pulse"
                         />
                     ))}
                 </div>
@@ -100,46 +92,58 @@ function DealsSection() {
         );
     }
 
-    // =====================================================
-    // EMPTY
-    // =====================================================
-
     if (deals.length === 0) {
         return null;
     }
 
-    // =====================================================
-    // UI
-    // =====================================================
-
     return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-5 mt-6 sm:mt-10">
+        <section className="max-w-7xl mx-1 sm:mx-auto  mt-1 overflow-hidden rounded-2xl bg-gradient-to-br from-[#241442] to-[#54206d] px-2.5 py-4 sm:px-5 sm:py-6">
 
-            {/* SECTION HEADER */}
+            {/* HEADER */}
+            <div className="flex items-center justify-between gap-2 mb-4">
 
-            <div className="flex items-center justify-between mb-3">
-                <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-[var(--text-main)]">
-                    🔥 Deals of the Day
-                </h2>
+                <div className="flex items-center gap-2.5">
+
+                    <div className="flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-orange-500">
+                        <Flame size={22} className="text-white" />
+                    </div>
+
+                    <div>
+                        <h2 className="text-lg sm:text-2xl font-extrabold text-white">
+                            Deals of the Day
+                        </h2>
+
+                        <p className="text-[10px] sm:text-xs text-purple-200">
+                            Amazing offers, limited time!
+                        </p>
+                    </div>
+
+                </div>
 
                 <Link
-                    to="/products"
-                    className="text-[var(--primary)] font-semibold text-sm hover:underline"
+                    to="/deals"
+                    className="flex items-center gap-1 rounded-full bg-white/15 px-3 py-2 text-[11px] sm:text-sm font-bold text-white hover:bg-white/25"
                 >
-                    View all →
+                    View all
+                    <ArrowRight size={14} />
                 </Link>
+
             </div>
 
-            {/* PRODUCTS */}
-
+            {/* SWIPER */}
             <Swiper
                 modules={[FreeMode]}
                 slidesPerView="auto"
                 spaceBetween={8}
-                freeMode={true}
-                grabCursor={true}
+                freeMode={{
+                    enabled: true,
+                    momentum: true,
+                    momentumRatio: 0.7,
+                }}
+                grabCursor={false}
                 className="!pb-2"
             >
+
                 {deals.map((product) => {
                     const discount = getDiscount(
                         product.price,
@@ -157,83 +161,106 @@ function DealsSection() {
                             key={product.id}
                             className="!h-auto !w-[31%] sm:!w-[23%] lg:!w-[15%]"
                         >
-                            <div className="group flex h-full flex-col bg-white rounded-xl overflow-hidden border border-gray-200/70 shadow-sm hover:border-[var(--primary)] transition duration-300">
 
-                                {/* CLICKABLE PRODUCT AREA */}
+                            {/* PRODUCT CARD */}
+                            <div className="flex h-full flex-col overflow-hidden rounded-xl border border-purple-100 bg-white shadow-sm">
 
+                                {/* PRODUCT IMAGE */}
                                 <div
-                                    onClick={() =>
-                                        openProduct(product.id)
-                                    }
-                                    className="cursor-pointer flex-1"
+                                    onClick={() => openProduct(product.id)}
+                                    className="relative cursor-pointer"
                                 >
-                                    {/* IMAGE */}
 
-                                    <div className="relative aspect-square bg-[var(--primary-light)] flex items-center justify-center overflow-hidden">
+                                    <div className="relative aspect-square overflow-hidden bg-purple-50">
+
                                         {product.image_url ? (
                                             <img
                                                 src={product.image_url}
                                                 alt={product.name}
-                                                className={`absolute inset-0 w-full h-full object-contain group-hover:scale-105 transition duration-300 ${stock > 0 ? "" : "grayscale opacity-60"}`}
                                                 loading="lazy"
+                                                decoding="async"
+                                                className={`absolute inset-0 h-full w-full object-cover ${stock > 0
+                                                        ? ""
+                                                        : "grayscale opacity-50"
+                                                    }`}
                                             />
                                         ) : (
-                                            <span className="text-3xl">
+                                            <div className="absolute inset-0 flex items-center justify-center text-4xl">
                                                 🛒
-                                            </span>
+                                            </div>
                                         )}
 
-                                        {/* DISCOUNT */}
-
-                                        {discount > 0 && (
-                                            <span className="absolute top-0 left-0 bg-red-500 text-white text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-br-lg">
-                                                {discount}% OFF
-                                            </span>
-                                        )}
                                     </div>
 
-                                    {/* DETAILS */}
+                                    {/* DISCOUNT */}
+                                    {discount > 0 && (
+                                        <span className="absolute top-0 left-0 flex items-center gap-0.5 rounded-br-lg bg-red-600 px-2 py-1 text-[9px] sm:text-xs font-extrabold text-white">
+                                            <Zap size={11} fill="white" />
+                                            {discount}% OFF
+                                        </span>
+                                    )}
 
-                                    <div className="px-1.5 pt-1.5 sm:px-2.5 sm:pt-2">
-
-                                        {/* NAME */}
-
-                                        <h3 className="text-[11px] sm:text-sm font-semibold leading-snug text-[var(--text-main)] line-clamp-2 min-h-[2.75em]">
-                                            {product.name}
-                                        </h3>
-
-                                        {/* WEIGHT */}
-
-                                        <p className="text-[10px] sm:text-xs text-gray-500 truncate mt-0.5 min-h-[1.5em]">
-                                            {product.weight}
-                                        </p>
-
-                                        {/* PRICE */}
-
-                                        <div className="flex items-baseline gap-1.5 mt-1 flex-wrap">
-                                            <span className="text-sm sm:text-base font-extrabold text-[var(--text-main)]">
-                                                ₹{product.offer_price}
-                                            </span>
-
-                                            <span className="text-[10px] sm:text-xs text-gray-400 line-through">
-                                                ₹{product.price}
+                                    {stock <= 0 && (
+                                        <div className="absolute inset-0 flex items-center justify-center bg-black/35">
+                                            <span className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-red-600">
+                                                SOLD OUT
                                             </span>
                                         </div>
+                                    )}
+
+                                </div>
+
+                                {/* DETAILS */}
+                                <div
+                                    onClick={() => openProduct(product.id)}
+                                    className="flex-1 cursor-pointer px-1.5 pt-2 sm:px-2.5 sm:pt-2"
+                                >
+
+                                    <h3 className="line-clamp-2 min-h-[2.7em] text-[11px] sm:text-sm font-bold leading-snug text-slate-800">
+                                        {product.name}
+                                    </h3>
+
+                                    <p className="mt-0.5 min-h-[1.5em] truncate text-[10px] sm:text-xs text-slate-500">
+                                        {product.weight}
+                                    </p>
+
+                                    {/* PRICE */}
+                                    <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+
+                                        <span className="text-sm sm:text-base font-extrabold text-purple-800">
+                                            ₹{product.offer_price}
+                                        </span>
+
+                                        <span className="text-[10px] sm:text-xs text-gray-400 line-through">
+                                            ₹{product.price}
+                                        </span>
+
                                     </div>
+
+                                    {discount > 0 && (
+                                        <p className="mt-0.5 text-[9px] sm:text-[10px] font-bold text-emerald-600">
+                                            Save ₹{(
+                                                Number(product.price) -
+                                                Number(product.offer_price)
+                                            ).toFixed(2)}
+                                        </p>
+                                    )}
+
                                 </div>
 
                                 {/* CART CONTROLS */}
+                                <div
+                                    className="p-1.5 sm:p-2"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
 
-                                <div className="p-1.5 sm:p-2.5">
                                     {stock > 0 && cartItem ? (
-                                        <div className="flex h-7 sm:h-9 items-center justify-between rounded-lg overflow-hidden bg-[var(--primary)] text-white">
+
+                                        <div className="flex h-7 sm:h-9 items-center justify-between overflow-hidden rounded-lg bg-purple-700 text-white">
+
                                             <button
-                                                onClick={() =>
-                                                    decreaseQuantity(
-                                                        product.id
-                                                    )
-                                                }
-                                                className="w-7 sm:w-9 h-full font-bold"
+                                                onClick={() => decreaseQuantity(product.id)}
+                                                className="h-full w-7 sm:w-9 font-bold"
                                             >
                                                 −
                                             </button>
@@ -243,44 +270,56 @@ function DealsSection() {
                                             </span>
 
                                             <button
-                                                onClick={() =>
-                                                    increaseQuantity(
-                                                        product.id
-                                                    )
-                                                }
-                                                disabled={
-                                                    cartItem.quantity >=
-                                                    stock
-                                                }
-                                                className="w-7 sm:w-9 h-full font-bold disabled:opacity-40"
+                                                onClick={() => increaseQuantity(product.id)}
+                                                disabled={cartItem.quantity >= stock}
+                                                className="h-full w-7 sm:w-9 font-bold disabled:opacity-40"
                                             >
                                                 +
                                             </button>
+
                                         </div>
+
                                     ) : stock > 0 ? (
+
                                         <button
-                                            onClick={() =>
-                                                addToCart(product)
-                                            }
-                                            className="w-full h-7 sm:h-9 rounded-lg border-2 border-[var(--primary)] text-[var(--primary)] text-xs font-bold hover:bg-[var(--primary)] hover:text-white active:scale-95 transition"
+                                            onClick={() => addToCart(product)}
+                                            className="flex h-7 sm:h-9 w-full items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-purple-700 to-fuchsia-600 text-[10px] sm:text-xs font-bold text-white active:scale-95"
                                         >
+                                            <ShoppingBag size={13} />
                                             Add
                                         </button>
+
                                     ) : (
+
                                         <button
                                             disabled
-                                            className="w-full h-7 sm:h-9 rounded-lg bg-gray-100 text-gray-500 text-[10px] sm:text-xs font-semibold"
+                                            className="h-7 sm:h-9 w-full rounded-lg bg-gray-100 text-[9px] sm:text-xs font-semibold text-gray-500"
                                         >
                                             Out of Stock
                                         </button>
+
                                     )}
+
                                 </div>
+
                             </div>
+
                         </SwiperSlide>
                     );
                 })}
+
             </Swiper>
-        </div>
+
+            {/* FOOTER */}
+            <div className="mt-2 flex items-center justify-center gap-2 border-t border-white/15 pt-3">
+                <Zap size={12} className="text-yellow-300" />
+                <p className="text-[10px] sm:text-xs font-semibold text-purple-100">
+                    Grab your favourites before the deals end!
+                </p>
+                <Zap size={12} className="text-yellow-300" />
+            </div>
+
+        </section>
     );
 }
 

@@ -13,7 +13,7 @@ import Cart from "./cart";
 import Login from "./login";
 import Signup from "./signup";
 import Navbar from "./navbar";
-import OrderSuccess from "./Ordersuccess";
+import OrderSuccess from "./Ordersuccess.jsx";
 import { CartProvider } from "./cartcontext";
 import MyOrders from "./myorders";
 import OrderDetails from "./OrderDetails";

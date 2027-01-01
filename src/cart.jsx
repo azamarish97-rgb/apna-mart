@@ -22,7 +22,7 @@ import {
 import { useCart } from "./cartcontext";
 import { supabase } from "./supabase";
 import Footer from "./Footer";
-import OrderSuccess from "./Ordersuccess";
+import OrderSuccess from "./ConfirmOrdr.jsx";
 
 function Cart() {
     const navigate = useNavigate();

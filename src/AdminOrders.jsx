@@ -1,4 +1,5 @@
 
+
 import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import { supabase } from "./supabase";
@@ -13,6 +14,7 @@ function AdminOrders() {
     const [couponUsages, setCouponUsages] = useState({});
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(null);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
     const [openOrder, setOpenOrder] = useState(null);
@@ -23,6 +25,14 @@ function AdminOrders() {
     useEffect(() => {
         fetchOrders();
     }, []);
+
+    // ==========================================
+    // ELIGIBLE ORDERS FOR DELETION
+    // ==========================================
+
+    const deletableOrders = orders.filter((order) =>
+        ["delivered", "cancelled"].includes(order.status)
+    );
 
     // ==========================================
     // FETCH ORDERS
@@ -131,7 +141,7 @@ function AdminOrders() {
     };
 
     // ==========================================
-    // EXCEL EXPORT - REAL XLSX FILE
+    // EXCEL EXPORT
     // ==========================================
 
     const exportOrdersExcel = () => {
@@ -161,7 +171,6 @@ function AdminOrders() {
 
                 const row = {};
 
-                // Include all original database order columns
                 Object.entries(order).forEach(([key, value]) => {
                     row[key] =
                         value !== null && typeof value === "object"
@@ -169,7 +178,6 @@ function AdminOrders() {
                             : value ?? "";
                 });
 
-                // Additional readable columns
                 row["Coupon Database ID"] = usage.coupon_id ?? "";
                 row["Coupon Mobile"] = usage.mobile_normalized || "";
                 row["Coupon Discount"] = couponDiscount;
@@ -179,7 +187,6 @@ function AdminOrders() {
                 return row;
             });
 
-            // Each product gets its own row in second sheet
             const itemRows = [];
 
             orders.forEach((order) => {
@@ -214,14 +221,10 @@ function AdminOrders() {
 
             const workbook = XLSX.utils.book_new();
 
-            // ORDERS SHEET
             const ordersSheet = XLSX.utils.json_to_sheet(orderRows);
-
-            // PRODUCTS SHEET
             const productsSheet = XLSX.utils.json_to_sheet(itemRows);
 
-            // Set readable column widths
-            const setColumnWidths = (sheet, rows) => {
+            const setColumnWidths = (sheet) => {
                 if (!sheet["!ref"]) return;
 
                 const range = XLSX.utils.decode_range(sheet["!ref"]);
@@ -239,8 +242,10 @@ function AdminOrders() {
                         const cell = sheet[cellAddress];
 
                         if (cell && cell.v !== undefined) {
-                            const length = String(cell.v).length;
-                            maxLength = Math.max(maxLength, Math.min(length, 35));
+                            maxLength = Math.max(
+                                maxLength,
+                                Math.min(String(cell.v).length, 35)
+                            );
                         }
                     }
 
@@ -250,10 +255,9 @@ function AdminOrders() {
                 sheet["!cols"] = widths;
             };
 
-            setColumnWidths(ordersSheet, orderRows);
-            setColumnWidths(productsSheet, itemRows);
+            setColumnWidths(ordersSheet);
+            setColumnWidths(productsSheet);
 
-            // Freeze heading row
             ordersSheet["!freeze"] = {
                 xSplit: 0,
                 ySplit: 1,
@@ -270,7 +274,6 @@ function AdminOrders() {
                 state: "frozen",
             };
 
-            // Add filters
             if (ordersSheet["!ref"]) {
                 ordersSheet["!autofilter"] = {
                     ref: ordersSheet["!ref"],
@@ -283,17 +286,8 @@ function AdminOrders() {
                 };
             }
 
-            XLSX.utils.book_append_sheet(
-                workbook,
-                ordersSheet,
-                "All Orders"
-            );
-
-            XLSX.utils.book_append_sheet(
-                workbook,
-                productsSheet,
-                "Order Products"
-            );
+            XLSX.utils.book_append_sheet(workbook, ordersSheet, "All Orders");
+            XLSX.utils.book_append_sheet(workbook, productsSheet, "Order Products");
 
             const date = new Date().toISOString().slice(0, 10);
 
@@ -363,16 +357,18 @@ function AdminOrders() {
 
         if (currentOrder.status === newStatus) return;
 
+        if (newStatus === "cancelled") {
+            const confirmed = window.confirm(
+                `Order #${orderId} cancel karna hai?\n\nStock automatically restore hoga.`
+            );
+
+            if (!confirmed) return;
+        }
+
         setUpdating(orderId);
 
         try {
             if (newStatus === "cancelled") {
-                const confirmed = window.confirm(
-                    `Order #${orderId} cancel karna hai?\n\nStock automatically restore hoga.`
-                );
-
-                if (!confirmed) return;
-
                 const { error } = await supabase.rpc(
                     "admin_cancel_order",
                     {
@@ -418,7 +414,7 @@ function AdminOrders() {
     };
 
     // ==========================================
-    // DELETE ORDER
+    // INDIVIDUAL DELETE
     // ==========================================
 
     const deleteOrder = async (orderId) => {
@@ -428,8 +424,8 @@ function AdminOrders() {
 
         if (!currentOrder) return;
 
-        if (currentOrder.status !== "cancelled") {
-            alert("Pehle order cancel karo, phir delete kar sakte ho.");
+        if (!["delivered", "cancelled"].includes(currentOrder.status)) {
+            alert("Sirf Delivered ya Cancelled order delete kar sakte ho.");
             return;
         }
 
@@ -442,6 +438,15 @@ function AdminOrders() {
         setUpdating(orderId);
 
         try {
+            // Delete related coupon usage records first
+            const { error: couponError } = await supabase
+                .from("coupon_usages")
+                .delete()
+                .eq("order_id", orderId);
+
+            if (couponError) throw couponError;
+
+            // Delete order items
             const { error: itemsError } = await supabase
                 .from("order_items")
                 .delete()
@@ -449,10 +454,12 @@ function AdminOrders() {
 
             if (itemsError) throw itemsError;
 
+            // Delete main order
             const { error } = await supabase
                 .from("orders")
                 .delete()
-                .eq("id", orderId);
+                .eq("id", orderId)
+                .in("status", ["delivered", "cancelled"]);
 
             if (error) throw error;
 
@@ -478,10 +485,124 @@ function AdminOrders() {
 
         } catch (error) {
             console.error("DELETE ERROR:", error);
-            alert(`Order delete failed ❌\n\n${error.message}`);
+            alert(
+                `Order delete failed ❌\n\n${error.message}\n\nSupabase DELETE permission ya foreign key restriction check karein.`
+            );
+
+            await fetchOrders();
 
         } finally {
             setUpdating(null);
+        }
+    };
+
+    // ==========================================
+    // BULK DELETE DELIVERED + CANCELLED
+    // ==========================================
+
+    const deleteAllCompletedOrders = async () => {
+        const eligibleOrders = orders.filter((order) =>
+            ["delivered", "cancelled"].includes(order.status)
+        );
+
+        if (!eligibleOrders.length) {
+            alert("Koi Delivered ya Cancelled order available nahi hai.");
+            return;
+        }
+
+        const confirmed = window.confirm(
+            `⚠️ PERMANENT BULK DELETE\n\n` +
+            `${eligibleOrders.length} orders delete honge:\n\n` +
+            `Delivered: ${eligibleOrders.filter((o) => o.status === "delivered").length}\n` +
+            `Cancelled: ${eligibleOrders.filter((o) => o.status === "cancelled").length}\n\n` +
+            `In orders ke products aur coupon usage records bhi delete honge.\n\n` +
+            `Kya aap sure ho? Ye action undo nahi hoga.`
+        );
+
+        if (!confirmed) return;
+
+        setBulkDeleting(true);
+
+        try {
+            const ids = eligibleOrders.map((order) => order.id);
+
+            // Delete coupon usage records
+            const { error: couponError } = await supabase
+                .from("coupon_usages")
+                .delete()
+                .in("order_id", ids);
+
+            if (couponError) throw couponError;
+
+            // Delete order items
+            const { error: itemsError } = await supabase
+                .from("order_items")
+                .delete()
+                .in("order_id", ids);
+
+            if (itemsError) throw itemsError;
+
+            // Delete only delivered and cancelled orders
+            const { data: deletedOrders, error } = await supabase
+                .from("orders")
+                .delete()
+                .in("id", ids)
+                .in("status", ["delivered", "cancelled"])
+                .select("id");
+
+            if (error) throw error;
+
+            const deletedIds = (deletedOrders || []).map(
+                (order) => order.id
+            );
+
+            const deletedIdSet = new Set(deletedIds);
+
+            setOrders((current) =>
+                current.filter((order) => !deletedIdSet.has(order.id))
+            );
+
+            setOrderItems((current) => {
+                const updated = { ...current };
+
+                deletedIds.forEach((id) => {
+                    delete updated[String(id)];
+                });
+
+                return updated;
+            });
+
+            setCouponUsages((current) => {
+                const updated = { ...current };
+
+                deletedIds.forEach((id) => {
+                    delete updated[String(id)];
+                });
+
+                return updated;
+            });
+
+            if (deletedIdSet.has(openOrder)) {
+                setOpenOrder(null);
+            }
+
+            alert(
+                `✅ Bulk delete completed!\n\n${deletedIds.length} orders deleted successfully.`
+            );
+
+            await fetchOrders();
+
+        } catch (error) {
+            console.error("BULK DELETE ERROR:", error);
+
+            alert(
+                `Bulk delete failed ❌\n\n${error.message}\n\nSupabase DELETE permissions aur foreign key restrictions check karein.`
+            );
+
+            await fetchOrders();
+
+        } finally {
+            setBulkDeleting(false);
         }
     };
 
@@ -553,7 +674,6 @@ function AdminOrders() {
                 </h3>
 
                 <div className="space-y-2 text-[11px]">
-
                     <div className="flex justify-between gap-2">
                         <span className="text-gray-500">MRP Total</span>
                         <span className="font-semibold">₹{mrp.toFixed(2)}</span>
@@ -595,9 +715,7 @@ function AdminOrders() {
                     <div className="flex justify-between gap-2">
                         <span className="text-gray-500">Delivery Charge</span>
                         <span className="font-semibold">
-                            {delivery === 0
-                                ? "FREE"
-                                : `₹${delivery.toFixed(2)}`}
+                            {delivery === 0 ? "FREE" : `₹${delivery.toFixed(2)}`}
                         </span>
                     </div>
 
@@ -620,7 +738,6 @@ function AdminOrders() {
                             Previous order: complete bill breakdown was not saved.
                         </p>
                     )}
-
                 </div>
             </div>
         );
@@ -771,6 +888,41 @@ function AdminOrders() {
 
                 </div>
 
+                {/* BULK DELETE PANEL */}
+
+                <div className="bg-white rounded-xl shadow-sm border border-red-100 p-3 mb-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+
+                        <div>
+                            <h2 className="font-bold text-sm text-gray-800">
+                                🗑️ Completed Orders Cleanup
+                            </h2>
+
+                            <p className="text-xs text-gray-500 mt-1">
+                                Delivered: {orders.filter((o) => o.status === "delivered").length}
+                                {" · "}
+                                Cancelled: {orders.filter((o) => o.status === "cancelled").length}
+                            </p>
+
+                            <p className="text-[10px] text-gray-400 mt-1">
+                                Pending, Confirmed aur Shipped orders delete nahi honge.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={deleteAllCompletedOrders}
+                            disabled={bulkDeleting || deletableOrders.length === 0}
+                            className="bg-red-600 hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white px-4 py-3 rounded-lg font-bold text-xs"
+                        >
+                            {bulkDeleting
+                                ? "Deleting Orders..."
+                                : `🗑️ Delete All (${deletableOrders.length}) Delivered + Cancelled`}
+                        </button>
+
+                    </div>
+                </div>
+
                 {/* SEARCH */}
 
                 <div className="bg-white rounded-xl shadow-sm p-3 mb-4">
@@ -806,7 +958,8 @@ function AdminOrders() {
 
                         <button
                             onClick={fetchOrders}
-                            className="text-xs text-blue-600 font-semibold"
+                            disabled={bulkDeleting}
+                            className="text-xs text-blue-600 font-semibold disabled:text-gray-400"
                         >
                             ↻ Refresh
                         </button>
@@ -900,27 +1053,21 @@ function AdminOrders() {
                                     <div className="p-2.5 space-y-2">
 
                                         <div>
-                                            <p className="text-[9px] text-gray-500">
-                                                Customer
-                                            </p>
+                                            <p className="text-[9px] text-gray-500">Customer</p>
                                             <p className="font-bold text-xs truncate">
                                                 {order.customer_name || "N/A"}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-[9px] text-gray-500">
-                                                Mobile
-                                            </p>
+                                            <p className="text-[9px] text-gray-500">Mobile</p>
                                             <p className="font-semibold text-xs truncate">
                                                 {order.mobile || "N/A"}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-[9px] text-gray-500">
-                                                Address
-                                            </p>
+                                            <p className="text-[9px] text-gray-500">Address</p>
                                             <p className="text-[10px] text-gray-700 line-clamp-2">
                                                 {order.address || "N/A"}
                                             </p>
@@ -975,9 +1122,7 @@ function AdminOrders() {
                                             </div>
 
                                             <div className="border-t border-blue-200 mt-2 pt-2 flex justify-between items-center">
-                                                <span className="text-[11px] font-bold">
-                                                    Final Amount
-                                                </span>
+                                                <span className="text-[11px] font-bold">Final Amount</span>
                                                 <span className="text-sm font-black text-green-700">
                                                     ₹{Number(order.total_amount || 0).toFixed(2)}
                                                 </span>
@@ -986,15 +1131,13 @@ function AdminOrders() {
 
                                     </div>
 
-                                    {/* SEE MORE BUTTON */}
+                                    {/* SEE MORE */}
 
                                     <div className="border-t px-2.5 py-2">
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setOpenOrder(
-                                                    isExpanded ? null : order.id
-                                                )
+                                                setOpenOrder(isExpanded ? null : order.id)
                                             }
                                             className={`w-full rounded-lg py-2 text-xs font-bold ${isExpanded
                                                     ? "bg-gray-100 text-gray-700"
@@ -1005,20 +1148,12 @@ function AdminOrders() {
                                         </button>
                                     </div>
 
-                                    {/* FIXED HEIGHT SCROLLABLE DETAILS */}
+                                    {/* DETAILS */}
 
                                     {isExpanded && (
-                                        <div className="
-                                            max-h-[380px]
-                                            overflow-y-auto
-                                            overscroll-contain
-                                            border-t
-                                            p-2.5
-                                            space-y-3
-                                            scrollbar-thin
-                                        ">
+                                        <div className="max-h-[380px] overflow-y-auto overscroll-contain border-t p-2.5 space-y-3 scrollbar-thin">
 
-                                            {/* CUSTOMER FULL DETAILS */}
+                                            {/* CUSTOMER DETAILS */}
 
                                             <div className="bg-gray-50 rounded-lg p-2.5">
                                                 <h3 className="font-bold text-xs mb-2">
@@ -1118,15 +1253,8 @@ function AdminOrders() {
                                                     </p>
                                                 ) : (
                                                     <>
-                                                            <div className="
-    max-h-[240px]
-    overflow-y-auto
-    overscroll-contain
-    pr-1
-    space-y-3
-    scrollbar-thin
-">
-                                                                {items.map((item) => (
+                                                        <div className="max-h-[240px] overflow-y-auto overscroll-contain pr-1 space-y-3 scrollbar-thin">
+                                                            {items.map((item) => (
                                                                 <div
                                                                     key={item.id}
                                                                     className="flex items-center gap-2 border-b border-blue-100 last:border-0 pb-2 last:pb-0"
@@ -1230,7 +1358,7 @@ function AdminOrders() {
                                         </div>
                                     )}
 
-                                    {/* STATUS AND DELETE STAY OUTSIDE SCROLL */}
+                                    {/* STATUS AND DELETE */}
 
                                     <div className="border-t bg-gray-50 p-2.5">
                                         <label className="block text-[10px] font-semibold text-gray-600 mb-1.5">
@@ -1241,6 +1369,7 @@ function AdminOrders() {
                                             value={order.status || "pending"}
                                             disabled={
                                                 updating === order.id ||
+                                                bulkDeleting ||
                                                 order.status === "cancelled"
                                             }
                                             onChange={(e) =>
@@ -1261,21 +1390,20 @@ function AdminOrders() {
                                             </p>
                                         )}
 
-                                        <button
-                                            type="button"
-                                            onClick={() => deleteOrder(order.id)}
-                                            disabled={
-                                                updating === order.id ||
-                                                order.status !== "cancelled"
-                                            }
-                                            className="w-full mt-2 bg-red-500 hover:bg-red-600 disabled:bg-gray-300 disabled:text-gray-500 text-white px-2 py-2 rounded-lg font-semibold text-xs"
-                                        >
-                                            🗑️ Delete Order
-                                        </button>
+                                        {["delivered", "cancelled"].includes(order.status) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => deleteOrder(order.id)}
+                                                disabled={updating === order.id || bulkDeleting}
+                                                className="w-full mt-2 bg-red-500 hover:bg-red-600 disabled:bg-gray-300 disabled:text-gray-500 text-white px-2 py-2 rounded-lg font-semibold text-xs"
+                                            >
+                                                🗑️ Delete Order
+                                            </button>
+                                        )}
 
-                                        {order.status !== "cancelled" && (
+                                        {!["delivered", "cancelled"].includes(order.status) && (
                                             <p className="mt-1 text-[9px] text-gray-500 text-center">
-                                                Cancel order before deleting.
+                                                Delete option available after Delivered or Cancelled.
                                             </p>
                                         )}
                                     </div>

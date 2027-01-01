@@ -138,6 +138,7 @@ function AppLayout() {
     "/products",
     "/cart",
     "/my-orders",
+    "/dashboard",
   ];
 
   const hideNav =
